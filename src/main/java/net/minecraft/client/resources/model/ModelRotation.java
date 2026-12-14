@@ -3,8 +3,8 @@ package net.minecraft.client.resources.model;
 import com.google.common.collect.Maps;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
-import org.lwjgl.util.vector.Matrix4f;
-import org.lwjgl.util.vector.Vector3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.Map;
 
@@ -40,14 +40,12 @@ public enum ModelRotation {
         this.combinedXY = combineXY(p_i46087_3_, p_i46087_4_);
         this.matrix4d = new Matrix4f();
         Matrix4f matrix4f = new Matrix4f();
-        matrix4f.setIdentity();
-        Matrix4f.rotate((float) (-p_i46087_3_) * 0.017453292F, new Vector3f(1.0F, 0.0F, 0.0F), matrix4f, matrix4f);
+        matrix4f.identity().rotateX((float) (-p_i46087_3_) * 0.017453292F);
         this.quartersX = MathHelper.abs_int(p_i46087_3_ / 90);
         Matrix4f matrix4f1 = new Matrix4f();
-        matrix4f1.setIdentity();
-        Matrix4f.rotate((float) (-p_i46087_4_) * 0.017453292F, new Vector3f(0.0F, 1.0F, 0.0F), matrix4f1, matrix4f1);
+        matrix4f1.identity().rotateY((float) (-p_i46087_4_) * 0.017453292F);
         this.quartersY = MathHelper.abs_int(p_i46087_4_ / 90);
-        Matrix4f.mul(matrix4f1, matrix4f, this.matrix4d);
+        this.matrix4d.set(matrix4f1).mul(matrix4f);
     }
 
     public Matrix4f getMatrix4d() {

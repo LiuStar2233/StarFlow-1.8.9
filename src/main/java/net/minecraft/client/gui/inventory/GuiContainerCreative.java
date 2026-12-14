@@ -25,8 +25,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
 
 import java.io.IOException;
 import java.util.Iterator;
@@ -221,7 +221,7 @@ public class GuiContainerCreative extends InventoryEffectRenderer {
         if (this.mc.playerController.isInCreativeMode()) {
             super.initGui();
             this.buttonList.clear();
-            Keyboard.enableRepeatEvents(true);
+            Lwjgl3Keyboard.enableRepeatEvents(true);
             this.searchField = new GuiTextField(0, this.fontRendererObj, this.guiLeft + 82, this.guiTop + 6, 89, this.fontRendererObj.FONT_HEIGHT);
             this.searchField.setMaxStringLength(15);
             this.searchField.setEnableBackgroundDrawing(false);
@@ -247,7 +247,7 @@ public class GuiContainerCreative extends InventoryEffectRenderer {
             this.mc.thePlayer.inventoryContainer.removeCraftingFromCrafters(this.field_147059_E);
         }
 
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
     }
 
     /**
@@ -446,7 +446,7 @@ public class GuiContainerCreative extends InventoryEffectRenderer {
      */
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
-        int i = Mouse.getEventDWheel();
+        int i = Lwjgl3Mouse.getEventDWheel();
 
         if (0 != i && this.needsScrollBars()) {
             int j = ((GuiContainerCreative.ContainerCreative) this.inventorySlots).itemList.size() / 9 - 5;
@@ -469,7 +469,7 @@ public class GuiContainerCreative extends InventoryEffectRenderer {
      * Draws the screen and all the components in it. Args : mouseX, mouseY, renderPartialTicks
      */
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        boolean flag = Mouse.isButtonDown(0);
+        boolean flag = Lwjgl3Mouse.isButtonDown(0);
         int i = this.guiLeft;
         int j = this.guiTop;
         int k = i + 175;

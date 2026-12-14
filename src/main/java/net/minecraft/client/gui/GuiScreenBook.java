@@ -19,7 +19,7 @@ import net.minecraft.network.play.client.C17PacketCustomPayload;
 import net.minecraft.util.*;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
 
 import java.io.IOException;
 import java.util.List;
@@ -112,7 +112,7 @@ public class GuiScreenBook extends GuiScreen {
      */
     public void initGui() {
         this.buttonList.clear();
-        Keyboard.enableRepeatEvents(true);
+        Lwjgl3Keyboard.enableRepeatEvents(true);
 
         if (this.bookIsUnsigned) {
             this.buttonList.add(this.buttonSign = new GuiButton(3, this.width / 2 - 100, 4 + this.bookImageHeight, 98, 20, I18n.format("book.signButton")));
@@ -134,7 +134,7 @@ public class GuiScreenBook extends GuiScreen {
      * Called when the screen is unloaded. Used to disable keyboard repeat events
      */
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
     }
 
     private void updateButtons() {

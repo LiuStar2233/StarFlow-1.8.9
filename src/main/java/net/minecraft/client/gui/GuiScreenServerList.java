@@ -2,7 +2,7 @@ package net.minecraft.client.gui;
 
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.I18n;
-import org.lwjgl.input.Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
 
 import java.io.IOException;
 
@@ -28,7 +28,7 @@ public class GuiScreenServerList extends GuiScreen {
      * window resizes, the buttonList is cleared beforehand.
      */
     public void initGui() {
-        Keyboard.enableRepeatEvents(true);
+        Lwjgl3Keyboard.enableRepeatEvents(true);
         this.buttonList.clear();
         this.buttonList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 96 + 12, I18n.format("selectServer.select")));
         this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 120 + 12, I18n.format("gui.cancel")));
@@ -43,7 +43,7 @@ public class GuiScreenServerList extends GuiScreen {
      * Called when the screen is unloaded. Used to disable keyboard repeat events
      */
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
         this.mc.gameSettings.lastServer = this.field_146302_g.getText();
         this.mc.gameSettings.saveOptions();
     }

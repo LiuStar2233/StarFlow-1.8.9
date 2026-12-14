@@ -6,7 +6,7 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.MathHelper;
-import org.lwjgl.input.Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
 
 public abstract class GuiSlot {
     protected final Minecraft mc;
@@ -305,7 +305,7 @@ public abstract class GuiSlot {
 
     public void handleMouseInput() {
         if (this.isMouseYWithinSlotBounds(this.mouseY)) {
-            if (0 == Mouse.getEventButton() && Mouse.getEventButtonState() && this.mouseY >= this.top && this.mouseY <= this.bottom) {
+            if (0 == Lwjgl3Mouse.getEventButton() && Lwjgl3Mouse.getEventButtonState() && this.mouseY >= this.top && this.mouseY <= this.bottom) {
                 int i = (this.width - this.getListWidth()) / 2;
                 int j = (this.width + this.getListWidth()) / 2;
                 int k = this.mouseY - this.top - this.headerPadding + (int) this.amountScrolled - 4;
@@ -319,7 +319,7 @@ public abstract class GuiSlot {
                 }
             }
 
-            if (Mouse.isButtonDown(0) && this.getEnabled()) {
+            if (Lwjgl3Mouse.isButtonDown(0) && this.getEnabled()) {
                 if (-1 == initialClickY) {
                     boolean flag1 = true;
 
@@ -373,7 +373,7 @@ public abstract class GuiSlot {
                 this.initialClickY = -1;
             }
 
-            int i2 = Mouse.getEventDWheel();
+            int i2 = Lwjgl3Mouse.getEventDWheel();
 
             if (0 != i2) {
                 if (0 < i2) {

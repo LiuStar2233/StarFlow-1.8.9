@@ -18,9 +18,9 @@ import net.minecraft.world.EnumDifficulty;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Window;
 
 import java.io.*;
 import java.lang.reflect.ParameterizedType;
@@ -78,7 +78,6 @@ public class GameSettings {
     public boolean chatLinks = true;
     public boolean chatLinksPrompt = true;
     public float chatOpacity = 1.0F;
-    public boolean snooperEnabled = true;
     public boolean fullScreen;
     public boolean enableVsync = true;
     public boolean useVbo;
@@ -209,7 +208,7 @@ public class GameSettings {
      * @param key The key to display
      */
     public static String getKeyDisplayString(int key) {
-        return 0 > key ? I18n.format("key.mouseButton", Integer.valueOf(key + 101)) : (256 > key ? Keyboard.getKeyName(key) : String.format("%c", Character.valueOf((char) (key - 256))).toUpperCase());
+        return 0 > key ? I18n.format("key.mouseButton", Integer.valueOf(key + 101)) : (256 > key ? Lwjgl3Keyboard.getKeyName(key) : String.format("%c", Character.valueOf((char) (key - 256))).toUpperCase());
     }
 
     /**
@@ -218,7 +217,7 @@ public class GameSettings {
      * @param key The key tested
      */
     public static boolean isKeyDown(KeyBinding key) {
-        return 0 != key.getKeyCode() && (0 > key.getKeyCode() ? Mouse.isButtonDown(key.getKeyCode() + 100) : Keyboard.isKeyDown(key.getKeyCode()));
+        return 0 != key.getKeyCode() && (0 > key.getKeyCode() ? Lwjgl3Mouse.isButtonDown(key.getKeyCode() + 100) : Lwjgl3Keyboard.isKeyDown(key.getKeyCode()));
     }
 
     /**
@@ -370,10 +369,6 @@ public class GameSettings {
             this.chatLinksPrompt = !this.chatLinksPrompt;
         }
 
-        if (Options.SNOOPER_ENABLED == settingsOption) {
-            this.snooperEnabled = !this.snooperEnabled;
-        }
-
         if (Options.TOUCHSCREEN == settingsOption) {
             this.touchscreen = !this.touchscreen;
         }
@@ -388,7 +383,7 @@ public class GameSettings {
 
         if (Options.ENABLE_VSYNC == settingsOption) {
             this.enableVsync = !this.enableVsync;
-            Display.setVSyncEnabled(this.enableVsync);
+            Lwjgl3Window.setVSyncEnabled(this.enableVsync);
         }
 
         if (Options.USE_VBO == settingsOption) {
@@ -475,9 +470,6 @@ public class GameSettings {
 
             case CHAT_LINKS_PROMPT:
                 return this.chatLinksPrompt;
-
-            case SNOOPER_ENABLED:
-                return this.snooperEnabled;
 
             case USE_FULLSCREEN:
                 return this.fullScreen;
@@ -762,10 +754,6 @@ public class GameSettings {
                         this.chatOpacity = this.parseFloat(astring[1]);
                     }
 
-                    if ("snooperEnabled".equals(astring[0])) {
-                        this.snooperEnabled = "true".equals(astring[1]);
-                    }
-
                     if ("fullscreen".equals(astring[0])) {
                         this.fullScreen = "true".equals(astring[1]);
                     }
@@ -932,7 +920,6 @@ public class GameSettings {
             printwriter.println("chatLinks:" + this.chatLinks);
             printwriter.println("chatLinksPrompt:" + this.chatLinksPrompt);
             printwriter.println("chatOpacity:" + this.chatOpacity);
-            printwriter.println("snooperEnabled:" + this.snooperEnabled);
             printwriter.println("fullscreen:" + this.fullScreen);
             printwriter.println("enableVsync:" + this.enableVsync);
             printwriter.println("useVbo:" + this.useVbo);
@@ -1058,7 +1045,6 @@ public class GameSettings {
         CHAT_LINKS("options.chat.links", false, true),
         CHAT_OPACITY("options.chat.opacity", true, false),
         CHAT_LINKS_PROMPT("options.chat.links.prompt", false, true),
-        SNOOPER_ENABLED("options.snooper", false, true),
         USE_FULLSCREEN("options.fullscreen", false, true),
         ENABLE_VSYNC("options.vsync", false, true),
         USE_VBO("options.vbo", false, true),

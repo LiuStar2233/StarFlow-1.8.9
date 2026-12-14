@@ -19,7 +19,7 @@ import net.minecraft.stats.StatFileWriter;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
-import org.lwjgl.input.Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
 
 import java.io.IOException;
 import java.util.Random;
@@ -98,7 +98,7 @@ public class GuiAchievements extends GuiScreen implements IProgressMeter {
             this.drawCenteredString(this.fontRendererObj, I18n.format("multiplayer.downloadingStats"), this.width / 2, this.height / 2, 16777215);
             this.drawCenteredString(this.fontRendererObj, lanSearchStates[(int) (Minecraft.getSystemTime() / 150L % (long) lanSearchStates.length)], this.width / 2, this.height / 2 + this.fontRendererObj.FONT_HEIGHT * 2, 16777215);
         } else {
-            if (Mouse.isButtonDown(0)) {
+            if (Lwjgl3Mouse.isButtonDown(0)) {
                 int i = (this.width - this.field_146555_f) / 2;
                 int j = (this.height - this.field_146557_g) / 2;
                 int k = i + 8;
@@ -121,7 +121,7 @@ public class GuiAchievements extends GuiScreen implements IProgressMeter {
                 this.field_146554_D = 0;
             }
 
-            int i1 = Mouse.getDWheel();
+            int i1 = Lwjgl3Mouse.getDWheel();
             float f3 = this.field_146570_r;
 
             if (0 > i1) {

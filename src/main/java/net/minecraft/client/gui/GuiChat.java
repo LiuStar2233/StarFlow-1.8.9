@@ -6,8 +6,8 @@ import net.minecraft.util.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
 
 import java.io.IOException;
 import java.util.List;
@@ -48,7 +48,7 @@ public class GuiChat extends GuiScreen {
      * window resizes, the buttonList is cleared beforehand.
      */
     public void initGui() {
-        Keyboard.enableRepeatEvents(true);
+        Lwjgl3Keyboard.enableRepeatEvents(true);
         this.sentHistoryCursor = this.mc.ingameGUI.getChatGUI().getSentMessages().size();
         this.inputField = new GuiTextField(0, this.fontRendererObj, 4, this.height - 12, this.width - 4, 12);
         this.inputField.setMaxStringLength(100);
@@ -62,7 +62,7 @@ public class GuiChat extends GuiScreen {
      * Called when the screen is unloaded. Used to disable keyboard repeat events
      */
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
         this.mc.ingameGUI.getChatGUI().resetScroll();
     }
 
@@ -116,7 +116,7 @@ public class GuiChat extends GuiScreen {
      */
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
-        int i = Mouse.getEventDWheel();
+        int i = Lwjgl3Mouse.getEventDWheel();
 
         if (0 != i) {
             if (1 < i) {
@@ -140,7 +140,7 @@ public class GuiChat extends GuiScreen {
      */
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         if (0 == mouseButton) {
-            IChatComponent ichatcomponent = this.mc.ingameGUI.getChatGUI().getChatComponent(Mouse.getX(), Mouse.getY());
+            IChatComponent ichatcomponent = this.mc.ingameGUI.getChatGUI().getChatComponent(Lwjgl3Mouse.getX(), Lwjgl3Mouse.getY());
 
             if (this.handleComponentClick(ichatcomponent)) {
                 return;
@@ -245,7 +245,7 @@ public class GuiChat extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawRect(2, this.height - 14, this.width - 2, this.height - 2, Integer.MIN_VALUE);
         this.inputField.drawTextBox();
-        IChatComponent ichatcomponent = this.mc.ingameGUI.getChatGUI().getChatComponent(Mouse.getX(), Mouse.getY());
+        IChatComponent ichatcomponent = this.mc.ingameGUI.getChatGUI().getChatComponent(Lwjgl3Mouse.getX(), Lwjgl3Mouse.getY());
 
         if (null != ichatcomponent && null != ichatcomponent.getChatStyle().getChatHoverEvent()) {
             this.handleComponentHover(ichatcomponent, mouseX, mouseY);

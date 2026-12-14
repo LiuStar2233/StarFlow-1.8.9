@@ -1,7 +1,7 @@
 package net.minecraft.client.renderer;
 
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.util.glu.GLU;
+import io.starflow.platform.GLProjection;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -21,7 +21,7 @@ public class GLAllocation {
             String s = "No error code reported";
 
             if (0 != j) {
-                s = GLU.gluErrorString(j);
+                s = GLProjection.errorString(j);
             }
 
             throw new IllegalStateException("glGenLists returned an ID of 0 for a count of " + range + ", GL error (" + j + "): " + s);

@@ -1,5 +1,7 @@
 package net.minecraft.client;
 
+import io.starflow.platform.lwjgl3.VideoMode;
+import io.starflow.platform.lwjgl3.Lwjgl3Window;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Queues;
@@ -63,8 +65,6 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.handshake.client.C00Handshake;
 import net.minecraft.network.login.client.C00PacketLoginStart;
 import net.minecraft.network.play.client.C16PacketClientStatus;
-import net.minecraft.profiler.IPlayerUsage;
-import net.minecraft.profiler.PlayerUsageSnooper;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.integrated.IntegratedServer;
@@ -87,12 +87,11 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Validate;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.LWJGLException;
-import org.lwjgl.Sys;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3System;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
 import org.lwjgl.opengl.*;
-import org.lwjgl.util.glu.GLU;
+import io.starflow.platform.GLProjection;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -110,7 +109,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 
-public class Minecraft implements IThreadListener, IPlayerUsage {
+public class Minecraft implements IThreadListener {
     private static final Logger logger = LogManager.getLogger();
     private static final ResourceLocation locationMojangPng = new ResourceLocation("textures/gui/title/mojang.png");
     public static final boolean isRunningOnMac = Util.EnumOS.OSX == Util.getOSType();
@@ -119,7 +118,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
      * A 10MiB preallocation to ensure the heap is reasonably sized.
      */
     public static byte[] memoryReserve = new byte[10485760];
-    private static final List<DisplayMode> macDisplayModes = Lists.newArrayList(new DisplayMode(2560, 1600), new DisplayMode(2880, 1800));
+    private static final List<VideoMode> macDisplayModes = Lists.newArrayList(new VideoMode(2560, 1600), new VideoMode(2880, 1800));
     private final File fileResourcepacks;
 
     /**
@@ -153,10 +152,6 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
     // private Timer timer = new Timer(20.0F);
     public Timer timer = new Timer(20.0F);
 
-    /**
-     * Instance of PlayerUsageSnooper.
-     */
-    private final PlayerUsageSnooper usageSnooper = new PlayerUsageSnooper("client", this, MinecraftServer.getCurrentTimeMillis());
     public WorldClient theWorld;
     public RenderGlobal renderGlobal;
     private RenderManager renderManager;
@@ -416,7 +411,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
     /**
      * Starts the game: initializes the canvas, the title, the settings, etcetera.
      */
-    private void startGame() throws LWJGLException, IOException {
+    private void startGame() throws IOException {
         this.gameSettings = new GameSettings(this, this.mcDataDir);
         this.defaultResourcePacks.add(this.mcDefaultResourcePack);
         this.startTimerHackThread();
@@ -426,7 +421,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             this.displayHeight = this.gameSettings.overrideHeight;
         }
 
-        logger.info("LWJGL Version: " + Sys.getVersion());
+        logger.info("LWJGL Version: " + Lwjgl3System.version());
         this.setWindowIcon();
         this.setInitialDisplayMode();
         this.createDisplay();
@@ -520,8 +515,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         }
 
         try {
-            Display.setVSyncEnabled(this.gameSettings.enableVsync);
-        } catch (OpenGLException var2) {
+            Lwjgl3Window.setVSyncEnabled(this.gameSettings.enableVsync);
+        } catch (RuntimeException var2) {
             this.gameSettings.enableVsync = false;
             this.gameSettings.saveOptions();
         }
@@ -537,13 +532,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         this.metadataSerializer_.registerMetadataSectionType(new LanguageMetadataSectionSerializer(), LanguageMetadataSection.class);
     }
 
-    private void createDisplay() throws LWJGLException {
-        Display.setResizable(true);
-        Display.setTitle("Minecraft 1.8.9");
+    private void createDisplay()  {
+        Lwjgl3Window.setResizable(true);
+        Lwjgl3Window.setTitle("Minecraft 1.8.9");
 
         try {
-            Display.create((new PixelFormat()).withDepthBits(24));
-        } catch (LWJGLException lwjglexception) {
+            Lwjgl3Window.createWithDepth(24);
+        } catch (RuntimeException lwjglexception) {
             logger.error("Couldn't set pixel format", lwjglexception);
 
             try {
@@ -555,18 +550,18 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                 this.updateDisplayMode();
             }
 
-            Display.create();
+            Lwjgl3Window.create();
         }
     }
 
-    private void setInitialDisplayMode() throws LWJGLException {
+    private void setInitialDisplayMode()  {
         if (this.fullscreen) {
-            Display.setFullscreen(true);
-            DisplayMode displaymode = Display.getDisplayMode();
+            Lwjgl3Window.setFullscreen(true);
+            VideoMode displaymode = Lwjgl3Window.getDisplayMode();
             this.displayWidth = Math.max(1, displaymode.getWidth());
             this.displayHeight = Math.max(1, displaymode.getHeight());
         } else {
-            Display.setDisplayMode(new DisplayMode(this.displayWidth, this.displayHeight));
+            Lwjgl3Window.setDisplayMode(new VideoMode(this.displayWidth, this.displayHeight));
         }
     }
 
@@ -582,7 +577,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                 inputstream1 = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_32x32.png"));
 
                 if (null != inputstream && null != inputstream1) {
-                    Display.setIcon(new ByteBuffer[]{this.readImageToBuffer(inputstream), this.readImageToBuffer(inputstream1)});
+                    Lwjgl3Window.setIcon(new ByteBuffer[]{this.readImageToBuffer(inputstream), this.readImageToBuffer(inputstream1)});
                 }
             } catch (IOException ioexception) {
                 logger.error("Couldn't set icon", ioexception);
@@ -703,18 +698,18 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         return bytebuffer;
     }
 
-    private void updateDisplayMode() throws LWJGLException {
-        Set<DisplayMode> set = Sets.newHashSet();
-        Collections.addAll(set, Display.getAvailableDisplayModes());
-        DisplayMode displaymode = Display.getDesktopDisplayMode();
+    private void updateDisplayMode()  {
+        Set<VideoMode> set = Sets.newHashSet();
+        Collections.addAll(set, Lwjgl3Window.getAvailableDisplayModes());
+        VideoMode displaymode = Lwjgl3Window.getDesktopDisplayMode();
 
         if (!set.contains(displaymode) && Util.EnumOS.OSX == Util.getOSType()) {
             label53:
 
-            for (DisplayMode displaymode1 : macDisplayModes) {
+            for (VideoMode displaymode1 : macDisplayModes) {
                 boolean flag = true;
 
-                for (DisplayMode displaymode2 : set) {
+                for (VideoMode displaymode2 : set) {
                     if (32 == displaymode2.getBitsPerPixel() && displaymode2.getWidth() == displaymode1.getWidth() && displaymode2.getHeight() == displaymode1.getHeight()) {
                         flag = false;
                         break;
@@ -723,14 +718,14 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
                 if (!flag) {
                     Iterator iterator = set.iterator();
-                    DisplayMode displaymode3;
+                    VideoMode displaymode3;
 
                     while (true) {
                         if (!iterator.hasNext()) {
                             continue label53;
                         }
 
-                        displaymode3 = (DisplayMode) iterator.next();
+                        displaymode3 = (VideoMode) iterator.next();
 
                         if (32 == displaymode3.getBitsPerPixel() && displaymode3.getWidth() == displaymode1.getWidth() / 2 && displaymode3.getHeight() == displaymode1.getHeight() / 2) {
                             break;
@@ -742,12 +737,12 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             }
         }
 
-        Display.setDisplayMode(displaymode);
+        Lwjgl3Window.setDisplayMode(displaymode);
         this.displayWidth = displaymode.getWidth();
         this.displayHeight = displaymode.getHeight();
     }
 
-    private void drawSplashScreen(TextureManager textureManagerInstance) throws LWJGLException {
+    private void drawSplashScreen(TextureManager textureManagerInstance)  {
         ScaledResolution scaledresolution = new ScaledResolution(this);
         int i = scaledresolution.getScaleFactor();
         Framebuffer framebuffer = new Framebuffer(scaledresolution.getScaledWidth() * i, scaledresolution.getScaledHeight() * i, true);
@@ -870,7 +865,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             int i = GL11.glGetError();
 
             if (0 != i) {
-                String s = GLU.gluErrorString(i);
+                String s = GLProjection.errorString(i);
                 logger.error("########## GL ERROR ##########");
                 logger.error("@ " + message);
                 logger.error(i + ": " + s);
@@ -893,7 +888,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
             this.mcSoundHandler.unloadSounds();
         } finally {
-            Display.destroy();
+            Lwjgl3Window.destroy();
 
             if (!this.hasCrashed) {
                 System.exit(0);
@@ -910,7 +905,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         long i = System.nanoTime();
         this.mcProfiler.startSection("root");
 
-        if (Display.isCreated() && Display.isCloseRequested()) {
+        if (Lwjgl3Window.isCreated() && Lwjgl3Window.isCloseRequested()) {
             this.shutdown();
         }
 
@@ -1006,16 +1001,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             RenderChunk.renderChunksUpdated = 0;
             this.debugUpdateTime += 1000L;
             this.fpsCounter = 0;
-            this.usageSnooper.addMemoryStatsToSnooper();
-
-            if (!this.usageSnooper.isSnooperRunning()) {
-                this.usageSnooper.startSnooper();
-            }
         }
 
         if (this.isFramerateLimitBelowMax()) {
             this.mcProfiler.startSection("fpslimit_wait");
-            Display.sync(this.getLimitFramerate());
+            Lwjgl3Window.sync(this.getLimitFramerate());
             this.mcProfiler.endSection();
         }
 
@@ -1024,17 +1014,17 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
     public void updateDisplay() {
         this.mcProfiler.startSection("display_update");
-        Display.update();
+        Lwjgl3Window.update();
         this.mcProfiler.endSection();
         this.checkWindowResize();
     }
 
     protected void checkWindowResize() {
-        if (!this.fullscreen && Display.wasResized()) {
+        if (!this.fullscreen && Lwjgl3Window.wasResized()) {
             int i = this.displayWidth;
             int j = this.displayHeight;
-            this.displayWidth = Display.getWidth();
-            this.displayHeight = Display.getHeight();
+            this.displayWidth = Lwjgl3Window.getWidth();
+            this.displayHeight = Lwjgl3Window.getHeight();
 
             if (this.displayWidth != i || this.displayHeight != j) {
                 if (0 >= displayWidth) {
@@ -1217,7 +1207,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
      * currently displayed
      */
     public void setIngameFocus() {
-        if (Display.isActive()) {
+        if (Lwjgl3Window.isActive()) {
             if (!this.inGameHasFocus) {
                 this.inGameHasFocus = true;
                 this.mouseHelper.grabMouseCursor();
@@ -1371,9 +1361,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             this.gameSettings.fullScreen = this.fullscreen;
 
             if (this.fullscreen) {
+                Lwjgl3Window.setFullscreen(true);
                 this.updateDisplayMode();
-                this.displayWidth = Display.getDisplayMode().getWidth();
-                this.displayHeight = Display.getDisplayMode().getHeight();
+                this.displayWidth = Lwjgl3Window.getDisplayMode().getWidth();
+                this.displayHeight = Lwjgl3Window.getDisplayMode().getHeight();
 
                 if (0 >= displayWidth) {
                     this.displayWidth = 1;
@@ -1383,7 +1374,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                     this.displayHeight = 1;
                 }
             } else {
-                Display.setDisplayMode(new DisplayMode(this.tempDisplayWidth, this.tempDisplayHeight));
+                Lwjgl3Window.setDisplayMode(new VideoMode(this.tempDisplayWidth, this.tempDisplayHeight));
                 this.displayWidth = this.tempDisplayWidth;
                 this.displayHeight = this.tempDisplayHeight;
 
@@ -1394,6 +1385,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                 if (0 >= displayHeight) {
                     this.displayHeight = 1;
                 }
+                Lwjgl3Window.setFullscreen(false);
             }
 
             if (null != currentScreen) {
@@ -1402,8 +1394,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                 this.updateFramebufferSize();
             }
 
-            Display.setFullscreen(this.fullscreen);
-            Display.setVSyncEnabled(this.gameSettings.enableVsync);
+            Lwjgl3Window.setVSyncEnabled(this.gameSettings.enableVsync);
             this.updateDisplay();
         } catch (Exception exception) {
             logger.error("Couldn't toggle fullscreen", exception);
@@ -1516,11 +1507,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         if (null == currentScreen || this.currentScreen.allowUserInput) {
             this.mcProfiler.endStartSection("mouse");
 
-            while (Mouse.next()) {
-                int i = Mouse.getEventButton();
-                KeyBinding.setKeyBindState(i - 100, Mouse.getEventButtonState());
+            while (Lwjgl3Mouse.next()) {
+                int i = Lwjgl3Mouse.getEventButton();
+                KeyBinding.setKeyBindState(i - 100, Lwjgl3Mouse.getEventButtonState());
 
-                if (Mouse.getEventButtonState()) {
+                if (Lwjgl3Mouse.getEventButtonState()) {
                     if (this.thePlayer.isSpectator() && 2 == i) {
                         this.ingameGUI.getSpectatorGui().func_175261_b();
                     } else {
@@ -1531,7 +1522,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                 long i1 = getSystemTime() - this.systemTime;
 
                 if (200L >= i1) {
-                    int j = Mouse.getEventDWheel();
+                    int j = Lwjgl3Mouse.getEventDWheel();
 
                     if (0 != j) {
                         if (this.thePlayer.isSpectator()) {
@@ -1549,7 +1540,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                     }
 
                     if (null == currentScreen) {
-                        if (!this.inGameHasFocus && Mouse.getEventButtonState()) {
+                        if (!this.inGameHasFocus && Lwjgl3Mouse.getEventButtonState()) {
                             this.setIngameFocus();
                         }
                     } else if (null != currentScreen) {
@@ -1564,11 +1555,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
             this.mcProfiler.endStartSection("keyboard");
 
-            while (Keyboard.next()) {
-                int k = 0 == Keyboard.getEventKey() ? Keyboard.getEventCharacter() + 256 : Keyboard.getEventKey();
-                KeyBinding.setKeyBindState(k, Keyboard.getEventKeyState());
+            while (Lwjgl3Keyboard.next()) {
+                int k = 0 == Lwjgl3Keyboard.getEventKey() ? Lwjgl3Keyboard.getEventCharacter() + 256 : Lwjgl3Keyboard.getEventKey();
+                KeyBinding.setKeyBindState(k, Lwjgl3Keyboard.getEventKeyState());
 
-                if (Keyboard.getEventKeyState()) {
+                if (Lwjgl3Keyboard.getEventKeyState()) {
                     KeyBinding.onTick(k);
                 }
 
@@ -1577,16 +1568,16 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                         throw new ReportedException(new CrashReport("Manually triggered debug crash", new Throwable()));
                     }
 
-                    if (!Keyboard.isKeyDown(46) || !Keyboard.isKeyDown(61)) {
+                    if (!Lwjgl3Keyboard.isKeyDown(46) || !Lwjgl3Keyboard.isKeyDown(61)) {
                         this.debugCrashKeyPressTime = -1L;
                     }
-                } else if (Keyboard.isKeyDown(46) && Keyboard.isKeyDown(61)) {
+                } else if (Lwjgl3Keyboard.isKeyDown(46) && Lwjgl3Keyboard.isKeyDown(61)) {
                     this.debugCrashKeyPressTime = getSystemTime();
                 }
 
                 this.dispatchKeypresses();
 
-                if (Keyboard.getEventKeyState()) {
+                if (Lwjgl3Keyboard.getEventKeyState()) {
                     if (62 == k && null != entityRenderer) {
                         this.entityRenderer.switchUseShader();
                     }
@@ -1598,51 +1589,51 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                             this.displayInGameMenu();
                         }
 
-                        if (32 == k && Keyboard.isKeyDown(61) && null != ingameGUI) {
+                        if (32 == k && Lwjgl3Keyboard.isKeyDown(61) && null != ingameGUI) {
                             this.ingameGUI.getChatGUI().clearChatMessages();
                         }
 
-                        if (31 == k && Keyboard.isKeyDown(61)) {
+                        if (31 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.refreshResources();
                         }
 
-                        if (17 == k && Keyboard.isKeyDown(61)) {
+                        if (17 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                         }
 
-                        if (18 == k && Keyboard.isKeyDown(61)) {
+                        if (18 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                         }
 
-                        if (47 == k && Keyboard.isKeyDown(61)) {
+                        if (47 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                         }
 
-                        if (38 == k && Keyboard.isKeyDown(61)) {
+                        if (38 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                         }
 
-                        if (22 == k && Keyboard.isKeyDown(61)) {
+                        if (22 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                         }
 
-                        if (20 == k && Keyboard.isKeyDown(61)) {
+                        if (20 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.refreshResources();
                         }
 
-                        if (33 == k && Keyboard.isKeyDown(61)) {
+                        if (33 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.gameSettings.setOptionValue(GameSettings.Options.RENDER_DISTANCE, GuiScreen.isShiftKeyDown() ? -1 : 1);
                         }
 
-                        if (30 == k && Keyboard.isKeyDown(61)) {
+                        if (30 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.renderGlobal.loadRenderers();
                         }
 
-                        if (35 == k && Keyboard.isKeyDown(61)) {
+                        if (35 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.gameSettings.advancedItemTooltips = !this.gameSettings.advancedItemTooltips;
                             this.gameSettings.saveOptions();
                         }
 
-                        if (48 == k && Keyboard.isKeyDown(61)) {
+                        if (48 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.renderManager.setDebugBoundingBox(!this.renderManager.isDebugBoundingBox());
                         }
 
-                        if (25 == k && Keyboard.isKeyDown(61)) {
+                        if (25 == k && Lwjgl3Keyboard.isKeyDown(61)) {
                             this.gameSettings.pauseOnLostFocus = !this.gameSettings.pauseOnLostFocus;
                             this.gameSettings.saveOptions();
                         }
@@ -2179,11 +2170,19 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         });
         theCrash.getCategory().addCrashSectionCallable("LWJGL", new Callable<String>() {
             public String call() {
-                return Sys.getVersion();
+                return Lwjgl3System.version();
             }
         });
         theCrash.getCategory().addCrashSectionCallable("OpenGL", new Callable<String>() {
             public String call() {
+                if (!Lwjgl3Window.isCreated()) {
+                    return "Unavailable: no current OpenGL context";
+                }
+                try {
+                    GL.getCapabilities();
+                } catch (RuntimeException e) {
+                    return "Unavailable: " + e.getMessage();
+                }
                 return GL11.glGetString(GL11.GL_RENDERER) + " GL version " + GL11.glGetString(GL11.GL_VERSION) + ", " + GL11.glGetString(GL11.GL_VENDOR);
             }
         });
@@ -2265,172 +2264,19 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         });
     }
 
-    public void addServerStatsToSnooper(PlayerUsageSnooper playerSnooper) {
-        playerSnooper.addClientStat("fps", Integer.valueOf(debugFPS));
-        playerSnooper.addClientStat("vsync_enabled", Boolean.valueOf(this.gameSettings.enableVsync));
-        playerSnooper.addClientStat("display_frequency", Integer.valueOf(Display.getDisplayMode().getFrequency()));
-        playerSnooper.addClientStat("display_type", this.fullscreen ? "fullscreen" : "windowed");
-        playerSnooper.addClientStat("run_time", Long.valueOf((MinecraftServer.getCurrentTimeMillis() - playerSnooper.getMinecraftStartTimeMillis()) / 60L * 1000L));
-        playerSnooper.addClientStat("current_action", this.getCurrentAction());
-        String s = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? "little" : "big";
-        playerSnooper.addClientStat("endianness", s);
-        playerSnooper.addClientStat("resource_packs", Integer.valueOf(this.mcResourcePackRepository.getRepositoryEntries().size()));
-        int i = 0;
-
-        for (ResourcePackRepository.Entry resourcepackrepository$entry : this.mcResourcePackRepository.getRepositoryEntries()) {
-            playerSnooper.addClientStat("resource_pack[" + i++ + "]", resourcepackrepository$entry.getResourcePackName());
-        }
-
-        if (null != theIntegratedServer && null != theIntegratedServer.getPlayerUsageSnooper()) {
-            playerSnooper.addClientStat("snooper_partner", this.theIntegratedServer.getPlayerUsageSnooper().getUniqueID());
-        }
-    }
-
-    /**
-     * Return the current action's name
-     */
-    private String getCurrentAction() {
-        return null != theIntegratedServer ? (this.theIntegratedServer.getPublic() ? "hosting_lan" : "singleplayer") : (null != currentServerData ? (this.currentServerData.isOnLAN() ? "playing_lan" : "multiplayer") : "out_of_game");
-    }
-
-    public void addServerTypeToSnooper(PlayerUsageSnooper playerSnooper) {
-        playerSnooper.addStatToSnooper("opengl_version", GL11.glGetString(GL11.GL_VERSION));
-        playerSnooper.addStatToSnooper("opengl_vendor", GL11.glGetString(GL11.GL_VENDOR));
-        playerSnooper.addStatToSnooper("client_brand", ClientBrandRetriever.getClientModName());
-        playerSnooper.addStatToSnooper("launched_version", this.launchedVersion);
-        ContextCapabilities contextcapabilities = GLContext.getCapabilities();
-        playerSnooper.addStatToSnooper("gl_caps[ARB_arrays_of_arrays]", Boolean.valueOf(contextcapabilities.GL_ARB_arrays_of_arrays));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_base_instance]", Boolean.valueOf(contextcapabilities.GL_ARB_base_instance));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_blend_func_extended]", Boolean.valueOf(contextcapabilities.GL_ARB_blend_func_extended));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_clear_buffer_object]", Boolean.valueOf(contextcapabilities.GL_ARB_clear_buffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_color_buffer_float]", Boolean.valueOf(contextcapabilities.GL_ARB_color_buffer_float));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_compatibility]", Boolean.valueOf(contextcapabilities.GL_ARB_compatibility));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_compressed_texture_pixel_storage]", Boolean.valueOf(contextcapabilities.GL_ARB_compressed_texture_pixel_storage));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_compute_shader]", Boolean.valueOf(contextcapabilities.GL_ARB_compute_shader));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_copy_buffer]", Boolean.valueOf(contextcapabilities.GL_ARB_copy_buffer));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_copy_image]", Boolean.valueOf(contextcapabilities.GL_ARB_copy_image));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_depth_buffer_float]", Boolean.valueOf(contextcapabilities.GL_ARB_depth_buffer_float));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_compute_shader]", Boolean.valueOf(contextcapabilities.GL_ARB_compute_shader));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_copy_buffer]", Boolean.valueOf(contextcapabilities.GL_ARB_copy_buffer));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_copy_image]", Boolean.valueOf(contextcapabilities.GL_ARB_copy_image));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_depth_buffer_float]", Boolean.valueOf(contextcapabilities.GL_ARB_depth_buffer_float));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_depth_clamp]", Boolean.valueOf(contextcapabilities.GL_ARB_depth_clamp));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_depth_texture]", Boolean.valueOf(contextcapabilities.GL_ARB_depth_texture));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_draw_buffers]", Boolean.valueOf(contextcapabilities.GL_ARB_draw_buffers));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_draw_buffers_blend]", Boolean.valueOf(contextcapabilities.GL_ARB_draw_buffers_blend));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_draw_elements_base_vertex]", Boolean.valueOf(contextcapabilities.GL_ARB_draw_elements_base_vertex));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_draw_indirect]", Boolean.valueOf(contextcapabilities.GL_ARB_draw_indirect));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_draw_instanced]", Boolean.valueOf(contextcapabilities.GL_ARB_draw_instanced));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_explicit_attrib_location]", Boolean.valueOf(contextcapabilities.GL_ARB_explicit_attrib_location));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_explicit_uniform_location]", Boolean.valueOf(contextcapabilities.GL_ARB_explicit_uniform_location));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_fragment_layer_viewport]", Boolean.valueOf(contextcapabilities.GL_ARB_fragment_layer_viewport));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_fragment_program]", Boolean.valueOf(contextcapabilities.GL_ARB_fragment_program));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_fragment_shader]", Boolean.valueOf(contextcapabilities.GL_ARB_fragment_shader));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_fragment_program_shadow]", Boolean.valueOf(contextcapabilities.GL_ARB_fragment_program_shadow));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_framebuffer_object]", Boolean.valueOf(contextcapabilities.GL_ARB_framebuffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_framebuffer_sRGB]", Boolean.valueOf(contextcapabilities.GL_ARB_framebuffer_sRGB));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_geometry_shader4]", Boolean.valueOf(contextcapabilities.GL_ARB_geometry_shader4));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_gpu_shader5]", Boolean.valueOf(contextcapabilities.GL_ARB_gpu_shader5));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_half_float_pixel]", Boolean.valueOf(contextcapabilities.GL_ARB_half_float_pixel));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_half_float_vertex]", Boolean.valueOf(contextcapabilities.GL_ARB_half_float_vertex));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_instanced_arrays]", Boolean.valueOf(contextcapabilities.GL_ARB_instanced_arrays));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_map_buffer_alignment]", Boolean.valueOf(contextcapabilities.GL_ARB_map_buffer_alignment));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_map_buffer_range]", Boolean.valueOf(contextcapabilities.GL_ARB_map_buffer_range));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_multisample]", Boolean.valueOf(contextcapabilities.GL_ARB_multisample));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_multitexture]", Boolean.valueOf(contextcapabilities.GL_ARB_multitexture));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_occlusion_query2]", Boolean.valueOf(contextcapabilities.GL_ARB_occlusion_query2));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_pixel_buffer_object]", Boolean.valueOf(contextcapabilities.GL_ARB_pixel_buffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_seamless_cube_map]", Boolean.valueOf(contextcapabilities.GL_ARB_seamless_cube_map));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_shader_objects]", Boolean.valueOf(contextcapabilities.GL_ARB_shader_objects));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_shader_stencil_export]", Boolean.valueOf(contextcapabilities.GL_ARB_shader_stencil_export));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_shader_texture_lod]", Boolean.valueOf(contextcapabilities.GL_ARB_shader_texture_lod));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_shadow]", Boolean.valueOf(contextcapabilities.GL_ARB_shadow));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_shadow_ambient]", Boolean.valueOf(contextcapabilities.GL_ARB_shadow_ambient));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_stencil_texturing]", Boolean.valueOf(contextcapabilities.GL_ARB_stencil_texturing));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_sync]", Boolean.valueOf(contextcapabilities.GL_ARB_sync));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_tessellation_shader]", Boolean.valueOf(contextcapabilities.GL_ARB_tessellation_shader));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_texture_border_clamp]", Boolean.valueOf(contextcapabilities.GL_ARB_texture_border_clamp));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_texture_buffer_object]", Boolean.valueOf(contextcapabilities.GL_ARB_texture_buffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_texture_cube_map]", Boolean.valueOf(contextcapabilities.GL_ARB_texture_cube_map));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_texture_cube_map_array]", Boolean.valueOf(contextcapabilities.GL_ARB_texture_cube_map_array));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_texture_non_power_of_two]", Boolean.valueOf(contextcapabilities.GL_ARB_texture_non_power_of_two));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_uniform_buffer_object]", Boolean.valueOf(contextcapabilities.GL_ARB_uniform_buffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_vertex_blend]", Boolean.valueOf(contextcapabilities.GL_ARB_vertex_blend));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_vertex_buffer_object]", Boolean.valueOf(contextcapabilities.GL_ARB_vertex_buffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_vertex_program]", Boolean.valueOf(contextcapabilities.GL_ARB_vertex_program));
-        playerSnooper.addStatToSnooper("gl_caps[ARB_vertex_shader]", Boolean.valueOf(contextcapabilities.GL_ARB_vertex_shader));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_bindable_uniform]", Boolean.valueOf(contextcapabilities.GL_EXT_bindable_uniform));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_blend_equation_separate]", Boolean.valueOf(contextcapabilities.GL_EXT_blend_equation_separate));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_blend_func_separate]", Boolean.valueOf(contextcapabilities.GL_EXT_blend_func_separate));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_blend_minmax]", Boolean.valueOf(contextcapabilities.GL_EXT_blend_minmax));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_blend_subtract]", Boolean.valueOf(contextcapabilities.GL_EXT_blend_subtract));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_draw_instanced]", Boolean.valueOf(contextcapabilities.GL_EXT_draw_instanced));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_framebuffer_multisample]", Boolean.valueOf(contextcapabilities.GL_EXT_framebuffer_multisample));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_framebuffer_object]", Boolean.valueOf(contextcapabilities.GL_EXT_framebuffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_framebuffer_sRGB]", Boolean.valueOf(contextcapabilities.GL_EXT_framebuffer_sRGB));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_geometry_shader4]", Boolean.valueOf(contextcapabilities.GL_EXT_geometry_shader4));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_gpu_program_parameters]", Boolean.valueOf(contextcapabilities.GL_EXT_gpu_program_parameters));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_gpu_shader4]", Boolean.valueOf(contextcapabilities.GL_EXT_gpu_shader4));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_multi_draw_arrays]", Boolean.valueOf(contextcapabilities.GL_EXT_multi_draw_arrays));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_packed_depth_stencil]", Boolean.valueOf(contextcapabilities.GL_EXT_packed_depth_stencil));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_paletted_texture]", Boolean.valueOf(contextcapabilities.GL_EXT_paletted_texture));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_rescale_normal]", Boolean.valueOf(contextcapabilities.GL_EXT_rescale_normal));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_separate_shader_objects]", Boolean.valueOf(contextcapabilities.GL_EXT_separate_shader_objects));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_shader_image_load_store]", Boolean.valueOf(contextcapabilities.GL_EXT_shader_image_load_store));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_shadow_funcs]", Boolean.valueOf(contextcapabilities.GL_EXT_shadow_funcs));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_shared_texture_palette]", Boolean.valueOf(contextcapabilities.GL_EXT_shared_texture_palette));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_stencil_clear_tag]", Boolean.valueOf(contextcapabilities.GL_EXT_stencil_clear_tag));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_stencil_two_side]", Boolean.valueOf(contextcapabilities.GL_EXT_stencil_two_side));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_stencil_wrap]", Boolean.valueOf(contextcapabilities.GL_EXT_stencil_wrap));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_texture_3d]", Boolean.valueOf(contextcapabilities.GL_EXT_texture_3d));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_texture_array]", Boolean.valueOf(contextcapabilities.GL_EXT_texture_array));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_texture_buffer_object]", Boolean.valueOf(contextcapabilities.GL_EXT_texture_buffer_object));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_texture_integer]", Boolean.valueOf(contextcapabilities.GL_EXT_texture_integer));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_texture_lod_bias]", Boolean.valueOf(contextcapabilities.GL_EXT_texture_lod_bias));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_texture_sRGB]", Boolean.valueOf(contextcapabilities.GL_EXT_texture_sRGB));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_vertex_shader]", Boolean.valueOf(contextcapabilities.GL_EXT_vertex_shader));
-        playerSnooper.addStatToSnooper("gl_caps[EXT_vertex_weighting]", Boolean.valueOf(contextcapabilities.GL_EXT_vertex_weighting));
-        playerSnooper.addStatToSnooper("gl_caps[gl_max_vertex_uniforms]", Integer.valueOf(GL11.glGetInteger(GL20.GL_MAX_VERTEX_UNIFORM_COMPONENTS)));
-        GL11.glGetError();
-        playerSnooper.addStatToSnooper("gl_caps[gl_max_fragment_uniforms]", Integer.valueOf(GL11.glGetInteger(GL20.GL_MAX_FRAGMENT_UNIFORM_COMPONENTS)));
-        GL11.glGetError();
-        playerSnooper.addStatToSnooper("gl_caps[gl_max_vertex_attribs]", Integer.valueOf(GL11.glGetInteger(GL20.GL_MAX_VERTEX_ATTRIBS)));
-        GL11.glGetError();
-        playerSnooper.addStatToSnooper("gl_caps[gl_max_vertex_texture_image_units]", Integer.valueOf(GL11.glGetInteger(GL20.GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS)));
-        GL11.glGetError();
-        playerSnooper.addStatToSnooper("gl_caps[gl_max_texture_image_units]", Integer.valueOf(GL11.glGetInteger(GL20.GL_MAX_TEXTURE_IMAGE_UNITS)));
-        GL11.glGetError();
-        playerSnooper.addStatToSnooper("gl_caps[gl_max_texture_image_units]", Integer.valueOf(GL11.glGetInteger(35071)));
-        GL11.glGetError();
-        playerSnooper.addStatToSnooper("gl_max_texture_size", Integer.valueOf(getGLMaximumTextureSize()));
-    }
-
-    /**
-     * Used in the usage snooper.
-     */
     public static int getGLMaximumTextureSize() {
-        for (int i = 16384; 0 < i; i >>= 1) {
-            GL11.glTexImage2D(GL11.GL_PROXY_TEXTURE_2D, 0, GL11.GL_RGBA, i, i, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
-            int j = GL11.glGetTexLevelParameteri(GL11.GL_PROXY_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        for (int size = 16384; size > 0; size >>= 1) {
+            GL11.glTexImage2D(GL11.GL_PROXY_TEXTURE_2D, 0, GL11.GL_RGBA, size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+            int supportedSize = GL11.glGetTexLevelParameteri(GL11.GL_PROXY_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
 
-            if (0 != j) {
-                return i;
+            if (supportedSize != 0) {
+                return size;
             }
         }
 
         return -1;
     }
 
-    /**
-     * Returns whether snooping is enabled or not.
-     */
-    public boolean isSnooperEnabled() {
-        return this.gameSettings.snooperEnabled;
-    }
-
-    /**
-     * Set the current ServerData instance.
-     */
     public void setServerData(ServerData serverDataIn) {
         this.currentServerData = serverDataIn;
     }
@@ -2468,17 +2314,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
     }
 
     /**
-     * Returns the PlayerUsageSnooper instance.
-     */
-    public PlayerUsageSnooper getPlayerUsageSnooper() {
-        return this.usageSnooper;
-    }
-
-    /**
      * Gets the system time in milliseconds.
      */
     public static long getSystemTime() {
-        return Sys.getTime() * 1000L / Sys.getTimerResolution();
+        return Lwjgl3System.time() * 1000L / Lwjgl3System.timerResolution();
     }
 
     /**
@@ -2545,10 +2384,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
     }
 
     public void dispatchKeypresses() {
-        int i = (Keyboard.getEventKey() == 0) ? Keyboard.getEventCharacter() : Keyboard.getEventKey();
-        if (i != 0 && !Keyboard.isRepeatEvent()) {
+        int i = (Lwjgl3Keyboard.getEventKey() == 0) ? Lwjgl3Keyboard.getEventCharacter() + 256 : Lwjgl3Keyboard.getEventKey();
+        if (i != 0 && !Lwjgl3Keyboard.isRepeatEvent()) {
             if (!(this.currentScreen instanceof GuiControls) || ((GuiControls) this.currentScreen).time <= getSystemTime() - 20L) {
-                if (Keyboard.getEventKeyState()) {
+                if (Lwjgl3Keyboard.getEventKeyState()) {
                     if (i == this.gameSettings.keyBindFullscreen.getKeyCode()) {
                         this.toggleFullscreen();
                     } else if (i == this.gameSettings.keyBindScreenshot.getKeyCode()) {

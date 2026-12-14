@@ -7,7 +7,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.network.play.client.C17PacketCustomPayload;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
 
 import java.io.IOException;
 
@@ -49,7 +49,7 @@ public class GuiCommandBlock extends GuiScreen {
      * window resizes, the buttonList is cleared beforehand.
      */
     public void initGui() {
-        Keyboard.enableRepeatEvents(true);
+        Lwjgl3Keyboard.enableRepeatEvents(true);
         this.buttonList.clear();
         this.buttonList.add(this.doneBtn = new GuiButton(0, this.width / 2 - 4 - 150, this.height / 4 + 120 + 12, 150, 20, I18n.format("gui.done")));
         this.buttonList.add(this.cancelBtn = new GuiButton(1, this.width / 2 + 4, this.height / 4 + 120 + 12, 150, 20, I18n.format("gui.cancel")));
@@ -71,7 +71,7 @@ public class GuiCommandBlock extends GuiScreen {
      * Called when the screen is unloaded. Used to disable keyboard repeat events
      */
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
     }
 
     /**

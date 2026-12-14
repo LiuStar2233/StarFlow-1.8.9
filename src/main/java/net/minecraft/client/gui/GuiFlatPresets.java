@@ -16,7 +16,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.gen.FlatGeneratorInfo;
 import net.minecraft.world.gen.FlatLayerInfo;
-import org.lwjgl.input.Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -47,7 +47,7 @@ public class GuiFlatPresets extends GuiScreen {
      */
     public void initGui() {
         this.buttonList.clear();
-        Keyboard.enableRepeatEvents(true);
+        Lwjgl3Keyboard.enableRepeatEvents(true);
         this.presetsTitle = I18n.format("createWorld.customize.presets.title");
         this.presetsShare = I18n.format("createWorld.customize.presets.share");
         this.field_146436_r = I18n.format("createWorld.customize.presets.list");
@@ -72,7 +72,7 @@ public class GuiFlatPresets extends GuiScreen {
      * Called when the screen is unloaded. Used to disable keyboard repeat events
      */
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
     }
 
     /**

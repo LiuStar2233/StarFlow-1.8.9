@@ -13,7 +13,7 @@ import net.minecraft.util.JsonUtils;
 import net.minecraft.util.ResourceLocation;
 import org.apache.commons.io.IOUtils;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.util.vector.Matrix4f;
+import org.joml.Matrix4f;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -277,14 +277,14 @@ public class ShaderGroup {
 
     private void resetProjectionMatrix() {
         this.projectionMatrix = new Matrix4f();
-        this.projectionMatrix.setIdentity();
-        this.projectionMatrix.m00 = 2.0F / (float) this.mainFramebuffer.framebufferTextureWidth;
-        this.projectionMatrix.m11 = 2.0F / (float) (-this.mainFramebuffer.framebufferTextureHeight);
-        this.projectionMatrix.m22 = -0.0020001999F;
-        this.projectionMatrix.m33 = 1.0F;
-        this.projectionMatrix.m03 = -1.0F;
-        this.projectionMatrix.m13 = 1.0F;
-        this.projectionMatrix.m23 = -1.0001999F;
+        this.projectionMatrix.identity();
+        this.projectionMatrix.m00(2.0F / (float) this.mainFramebuffer.framebufferTextureWidth);
+        this.projectionMatrix.m11(2.0F / (float) (-this.mainFramebuffer.framebufferTextureHeight));
+        this.projectionMatrix.m22(-0.0020001999F);
+        this.projectionMatrix.m33(1.0F);
+        this.projectionMatrix.m03(-1.0F);
+        this.projectionMatrix.m13(1.0F);
+        this.projectionMatrix.m23(-1.0001999F);
     }
 
     public void createBindFramebuffers(int width, int height) {

@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.gen.ChunkProviderSettings;
-import org.lwjgl.input.Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
 
 import java.io.IOException;
 import java.util.List;
@@ -33,7 +33,7 @@ public class GuiScreenCustomizePresets extends GuiScreen {
      */
     public void initGui() {
         this.buttonList.clear();
-        Keyboard.enableRepeatEvents(true);
+        Lwjgl3Keyboard.enableRepeatEvents(true);
         this.field_175315_a = I18n.format("createWorld.customize.custom.presets.title");
         this.field_175313_s = I18n.format("createWorld.customize.presets.share");
         this.field_175312_t = I18n.format("createWorld.customize.presets.list");
@@ -58,7 +58,7 @@ public class GuiScreenCustomizePresets extends GuiScreen {
      * Called when the screen is unloaded. Used to disable keyboard repeat events
      */
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        Lwjgl3Keyboard.enableRepeatEvents(false);
     }
 
     /**

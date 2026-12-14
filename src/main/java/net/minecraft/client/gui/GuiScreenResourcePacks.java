@@ -5,7 +5,7 @@ import net.minecraft.client.resources.*;
 import net.minecraft.util.Util;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.Sys;
+import io.starflow.platform.lwjgl3.Lwjgl3System;
 
 import java.io.File;
 import java.io.IOException;
@@ -135,7 +135,7 @@ public class GuiScreenResourcePacks extends GuiScreen {
 
                 if (flag) {
                     logger.info("Opening via system class!");
-                    Sys.openURL("file://" + s);
+                    Lwjgl3System.openUrl("file://" + s);
                 }
             } else if (1 == button.id) {
                 if (this.changed) {

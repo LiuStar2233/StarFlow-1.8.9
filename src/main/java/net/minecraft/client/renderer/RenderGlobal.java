@@ -51,8 +51,8 @@ import net.minecraft.world.chunk.Chunk;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.util.vector.Vector3f;
-import org.lwjgl.util.vector.Vector4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.io.IOException;
 import java.util.*;
@@ -843,7 +843,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
         Matrix4f matrix4f1 = new Matrix4f(this.debugFixedClippingHelper.projectionMatrix);
         matrix4f1.transpose();
         Matrix4f matrix4f2 = new Matrix4f();
-        Matrix4f.mul(matrix4f1, matrix4f, matrix4f2);
+        matrix4f2.set(matrix4f1).mul(matrix4f);
         matrix4f2.invert();
         this.debugTerrainFrustumPosition.x = x;
         this.debugTerrainFrustumPosition.y = y;
@@ -858,7 +858,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
         this.debugTerrainMatrix[7] = new Vector4f(-1.0F, 1.0F, 1.0F, 1.0F);
 
         for (int i = 0; 8 > i; ++i) {
-            Matrix4f.transform(matrix4f2, this.debugTerrainMatrix[i], this.debugTerrainMatrix[i]);
+            matrix4f2.transform(this.debugTerrainMatrix[i]);
             this.debugTerrainMatrix[i].x /= this.debugTerrainMatrix[i].w;
             this.debugTerrainMatrix[i].y /= this.debugTerrainMatrix[i].w;
             this.debugTerrainMatrix[i].z /= this.debugTerrainMatrix[i].w;

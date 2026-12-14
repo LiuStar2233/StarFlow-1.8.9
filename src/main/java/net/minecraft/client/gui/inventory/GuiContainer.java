@@ -16,7 +16,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
-import org.lwjgl.input.Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
 
 import java.io.IOException;
 import java.util.Set;
@@ -379,7 +379,7 @@ public abstract class GuiContainer extends GuiScreen {
                         if (mouseButton == this.mc.gameSettings.keyBindPickBlock.getKeyCode() + 100) {
                             this.handleMouseClick(slot, l, mouseButton, 3);
                         } else {
-                            boolean flag2 = -999 != l && (Keyboard.isKeyDown(42) || Keyboard.isKeyDown(54));
+                            boolean flag2 = -999 != l && (Lwjgl3Keyboard.isKeyDown(42) || Lwjgl3Keyboard.isKeyDown(54));
                             int i1 = 0;
 
                             if (flag2) {
@@ -543,7 +543,7 @@ public abstract class GuiContainer extends GuiScreen {
                 if (state == this.mc.gameSettings.keyBindPickBlock.getKeyCode() + 100) {
                     this.handleMouseClick(slot, k, state, 3);
                 } else {
-                    boolean flag1 = -999 != k && (Keyboard.isKeyDown(42) || Keyboard.isKeyDown(54));
+                    boolean flag1 = -999 != k && (Lwjgl3Keyboard.isKeyDown(42) || Lwjgl3Keyboard.isKeyDown(54));
 
                     if (flag1) {
                         this.shiftClickedSlot = null != slot && slot.getHasStack() ? slot.getStack() : null;

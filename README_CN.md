@@ -1,249 +1,55 @@
-# StarFlow 客户端 README
+# StarFlow 1.8.9
 
-**最后更新时间**：2026/02/03  
-**说明**：贡献前请看我。  
-**作者**：LiuStar2233  
-**主要贡献者**：LiuStar2233  
-**许可证**：GPL-3.0
+StarFlow 是以 MCP919 反编译源码为基础的 Minecraft 1.8.9 客户端项目。当前仓库包含 Minecraft 源码与资源、Gradle 构建配置，以及 StarFlow 自有的 LWJGL 平台适配和音频代码。项目仍处于开发阶段。
 
----
+## 当前状态
 
-## 1. 开发计划
+- 游戏使用 GLFW/LWJGL 3 窗口、键盘和鼠标适配；仓库仍保留部分 LWJGL 2 API 和依赖，迁移尚未完成。
+- 原版 `SoundHandler` 已连接 StarFlow 的 `SoundManager` / OpenAL 音频实现。源码存在资源加载、播放、流式音频和调度组件；性能和兼容性仍需运行时验证。
+- Mixin 依赖和配置文件存在，但当前配置未声明任何 mixin，不能据此认为功能已经通过 Mixin 注入。
+- 仓库未配置 `src/test` 自动化测试源集。
+- `.agents/ERROR.md` 保存了一份历史运行日志；日志不等同于当前构建结果。
 
-### 1.1 开发技术栈
+## 构建与运行
 
-- 项目基础：`MCP919-LWJGL3-Gradle`
-- Gradle：`Gradle 9.3`
-- 注入：`SpongePowered Mixin 0.8.7` + `MixinBooter 10.7`
-- 打包：`ShadowJar进行打包`
-- 运行时：`Azul Zulu JDK 8`
-- 编译时：`Azul Zulu JDK 25`
+开发 JDK 使用 25，Java 编译目标为 Java 8（`options.release = 8`）。Gradle Wrapper 版本为 9.9.3，构建脚本配置 LWJGL 3.4.3、Mixin 0.8.7 和 Shadow 插件 9.6.1。
 
-### 1.2 功能列表
+```bash
+./gradlew compileJava
+./gradlew RunClient
+./gradlew shadowJar
+```
 
-**优化参考/目标**：  
-- `Sodium`（渲染优化）  
-- `Lithium`（逻辑优化）  
-- `FerrireCore`（内存优化）  
-- `Iris`（着色器优化）
+Windows 可使用 `gradlew.bat`。`RunClient` 在仓库的 `run/` 目录启动开发客户端；打包输出位于 `build/libs/`。原生 LWJGL 依赖根据操作系统选择。
 
-#### 已实现功能
-- [x] 去除掉了无用的 `Realms` 和已经失效的 `Twitch`
+## 目录
 
-#### 正在实现
-- [ ] `重写声音模块(paulscode太屎山了)`
+```text
+StarFlow-1.8.9/
+├── .agents/                 仓库级 Agent 指令、技能和本地诊断记录
+├── .agents/                 开发指令、项目说明和本地诊断记录
+├── tools/                   开发辅助脚本
+├── src/main/java/
+│   ├── io/starflow/         StarFlow 平台及音频实现
+│   └── net/minecraft/       Minecraft 1.8.9 源码
+├── src/main/resources/      游戏资源、OptiFine 文档及 Mixin 配置
+├── build.gradle.kts         Gradle 构建配置
+└── gradle/                  Gradle Wrapper 配置
+```
 
-#### 已规划功能（待实现）
+## 文档与辅助工具
 
-- [ ] `OverwriteRender`：重写游戏渲染类（最先实现；初期通过直接修改源码实现，后期添加其他功能时使用 Mixin 的 `@Overwrite`）  
-- [ ] `GUIInGame`：重写游戏内 GUI 类（最现实先；初期通过直接修改源码实现，后期添加其他功能时使用 Mixin 的 `@Overwrite`  
-- [ ] `BackgroundImage`：自定义主菜单背景（配备专用 GUI 管理器）  
-- [ ] `Sprint`：无条件强制疾跑（不受常规限制）  
-- [ ] `KeepDay`：强制客户端始终显示白昼（不影响实际游戏时间）  
-- [ ] `Crosshairs`：自定义准星样式与增强功能  
-- [ ] `FPS`：帧率显示  
-- [ ] `CPS`：每秒点击次数显示  
-- [ ] `Ping`：网络延迟显示  
-- [ ] `Reach`：攻击范围显示  
-- [ ] `Footprint`：足迹可视化  
-- [ ] `BlockOutline`：高亮方块轮廓  
-- [ ] `KeyDisplay`：屏幕键位显示  
-- [ ] `Logo`：客户端 Logo 渲染  
-- [ ] `AutoLight`：自动亮度调节（可选）  
-- [ ] `Skin/Capes`：自定义皮肤与披风导入/显示（配备专用 GUI）  
-- [ ] `AutoGG`：游戏结束时自动发送“GG”  
-- [ ] `JsonConfig`：使用 JSON 存储配置  
-- [ ] `Zoom`：镜头缩放功能  
-- [ ] `Freelook`：自由视角模式  
-- [ ] `NoHurtCamera`：受伤时不抖动镜头  
-- [ ] `NowTime`：显示本地系统时间  
-- [ ] `TNTTime`：TNT 爆炸倒计时  
-- [ ] `EatTime`：物品食用倒计时（可选）  
-- [ ] `GameTime`：游戏内时间显示（可选）  
-- [ ] `PotionEffect`：药水效果剩余时间显示  
-- [ ] `InventorySort`：物品栏自动整理（类似 JEI）  
-- [ ] `EquipmentDisplay`：显示当前穿戴的盔甲  
-- [ ] `MiniMap`：小地图实现  
-- [ ] `EasyInventory`：简化物品栏交互（例如在 BedWars 中快速购买方块到指定槽位）  
-- [ ] `Animation`：支持自定义动画  
-- [ ] `UTF-8Input`：支持输入UTF-8字符  
-- [ ] `LockEnglish`：游戏过程中自动锁定为英文输入（打字输入时除外）  
-- [ ] `VisualMod`：增强视觉效果（如粒子、阴影、环境光）  
-- [ ] `AutoTask`：通过客户端命令自动执行任务（基于 `ClientCommand` ）  
-- [ ] `AutoTalk`：自动发送预设的消息 [doge]（基于 `ClientCommand` ，可归类到 `AutoTask`）  
-- [ ] `InGameRecord/Replay`：游戏内录像与回放  
-- [ ] `GUI-Adaptive`：所有 GUI 根据窗口尺寸自适应布局  
-- [ ] `Music`：游戏内背景音乐播放，支持自定义曲目（配备专用 GUI）
+- [音频开发记录](.agents/audio-development.md)：当前实现边界和待验证事项。
+- [开发脚本说明](.agents/developer-tools.md)：目录树、目录比较、旧资源键清理工具的用法。
+- Minecraft/OptiFine 自带的格式说明位于 `src/main/resources/doc/`，随资源保留。
 
-#### 暂不计划实现的功能
+## 开发约束
 
-- `ClientCommand`：客户端命令需带前缀（例如 `|sfcc`）。本地通过 Mixin 实现，无需服务器支持。  
-- `TabMod`：仅显示本地模组状态（如左上角指示灯），不修改服务器下发的 Tab 列表。  
-- `Scoreboard`：由服务器原生提供，客户端仅增强视觉表现。  
-- `Blur`：若保留，须通过着色器实现（可选）。  
-- `Physical`：物品掉落物理模拟；因复杂度高且已有解决方案，大概率弃用。  
-- `Multi-Thread`：多线程执行；实现难度高。  
-- `NetworkOptimize`：网络优化（不修改数据包），但仍存在误封风险。  
-- `InClash`：Clash 代理支持；已开箱即用，无需额外处理。
+- 保持 Java 8 字节码兼容，使用项目配置的 Java 25 工具链构建。
+- 保持 OpenGL 渲染路径；LWJGL 2 到 LWJGL 3 的迁移需逐项处理，不假定已完成。
+- 保持 Minecraft 原有行为；不要引入 Forge/FML 依赖或修改遗留 Forge 代码。
+- 代码能够编译不代表运行时行为已验证。窗口、输入、音频及原生库变更应尽可能进行实际运行验证。
 
-### 1.3目前开发情况
+## 许可证与来源
 
-- 正在开发功能
-
----
-
-## 2. 功能分类与安全指南
-
-所有功能按安全性分为两类：
-
-### ✅ 安全功能
-
-这些功能**仅影响本地客户端**，不修改网络通信、不模拟玩家行为，不会触发反作弊检测：
-
-1. `OverwriteRender`  
-2. `GUIInGame`  
-3. `BackgroundImage`  
-4. `KeepDay`  
-5. `Crosshairs`  
-6. `FPS`  
-7. `CPS`  
-8. `Ping`  
-9. `Reach`  
-10. `Footprint`  
-11. `BlockOutline`  
-12. `KeyDisplay`  
-13. `Logo`  
-14. `AutoLight`  
-15. `Skin/Capes`  
-16. `JsonConfig`  
-17. `Zoom`  
-18. `Freelook`  
-19. `NoHurtCamera`  
-20. `NowTime`  
-21. `GameTime`  
-22. `PotionEffect`  
-23. `TNTTime`  
-24. `EatTime`  
-25. `EquipmentDisplay`  
-26. `MiniMap`  
-27. `EasyInventory`  
-28. `Animation`  
-29. `UTF-8Input` 
-30. `LockEnglish`  
-31. `VisualMod`  
-32. `Music`  
-33. `GUI-Adaptive`  
-34. `TabMod`  
-35. `Blur`  
-36. `InClash`
-
----
-
-### ⚠️ 高风险功能
-
-这些功能**可能被反作弊系统判定为违规**，默认关闭：
-
-1. `Sprint`  
-2. `AutoGG`  
-3. `AutoTask`  
-4. `AutoTalk`  
-5. `InventorySort`  
-6. `InGameRecord/Replay`  
-7. `Physical`  
-8. `NetworkOptimize`  
-9. `Multi-Thread`
-
----
-
-### 3. 开发与发布规范
-
-#### 3.1 开发环境配置
-
-- **JDK 运行时**：Azul Zulu JDK 8
-- **JDK 编译时**：Azul Zulu JDK 25
-- **Gradle 版本**：Gradle 9.3
-- **Mixin 框架**：SpongePowered Mixin 0.8.7 + MixinBooter 10.7
-- **图形库**：
-  - 阶段 1：通过 `Lwjgl-Fusion.jar` 桥接兼容 LWJGL3 **`-> now!`**
-  - 阶段 2：移除桥接，直接集成原生 LWJGL3.3.6
-- **打包工具**：ShadowJar
-
-> 说明：应在此环境组合下进行开发，以确保兼容性与构建一致性。
-
----
-
-#### 3.2 代码质量与架构原则
-
-- **全模块化**：每个功能应为独立、可插拔的模块。
-- **实现方式**：
-  - 所有功能 **应基于 Mixin 实现**
-  - 所有优化 **尽量用 Mixin 实现**
-- **代码风格**：
-  - 类名：`PascalCase`（例：`JsonConfigManager`）
-  - 方法/变量名：`camelCase`（例：`loadConfigFromFile`）
-  - Mixin 类：前缀为 `Mixin*`（例：`MixinEntityRenderer`）
-- **拒绝屎山代码**：保持高可读性、高可维护性，禁止冗余、硬编码或魔法值。
-
----
-
-#### 3.3 配置系统规范
-
-- **格式**：使用 `Gson(文件处理) + JSON(保存格式)`
-- **路径**：`./StarFlow/configs/config.json`
-- **功能要求**：
-  - 如果没有自动生成，默认全部关闭；
-  - 可选择是否保留旧配置；
-  - 支持修改后保存到文件里并在游戏内即使加载最新版本配置文件。
-
----
-
-#### 3.4 构建与发布流程
-
-- **构建命令**：
-  ```bash
-  ./gradlew shadowJar
-  ```
-- **输出文件命名格式**：
-  ```
-  StarFlow-[VERSION]-[YYYYMMDD].jar
-  ```
-  示例：`StarFlow-v1.0-SNAPSHOT-20260203.jar`
-- **版本语义（MAJOR.PATCH）**：
-  - `MAJOR`：新增功能（如 `MiniMap`）
-  - `PATCH`：Bug 修复或安全性优化
-
-> 注意：版本号更新应与功能变更对应。
-
----
-
-#### 3.5 项目协作规范
-
-- **代码托管**：GitHub [StarFlow-1.8.9 on GitHub](https://github.com/LiuStar2233/StarFlow-1.8.9)
-- **Pull Request 要求**：
-  - 应包含 **功能描述**
-  - 应标注 **安全等级分类**
-- **开发者沟通**：开发者群暂未设立，以 GitHub Issues / PR 为主沟通渠道
-
----
-
-#### 3.6 开源合规与许可证
-
-- **许可证**：GPL-3.0
-- **遵守 Minecraft EULA**：
-  > “此模组为你原创作品，不包含 Mojang 代码或内容的实质性部分…… 模组可自由分发，但不允许分发附带此模组的 Minecraft 完整版本。”
-
----
-
-## 4. 开源依赖与致谢
-
-- [MCP919](https://github.com/Marcelektro/MCP-919)：用于获取 Minecraft 1.8.9 的反编译源码与资源  
-- [MCP919-LWJGL3-Gradle](https://github.com/RATMC/MCP919-LWJGL3-Gradle)：基础构建环境与集成  
-- [SpongePowered Mixin](https://github.com/GTNewHorizons/SpongePoweredMixin)：注入框架  
-- [MixinBooter](https://github.com/CleanroomMC/MixinBooter)：注入加载器
-- [FPSMaster](https://github.com/SuperSkidder/FPSMaster)：功能的参考
-- [LiuStar2233](https://github.com/LiuStar2233)：团队技术骨干
-- [ULAchelous](https://github.com/ULAchelous)：团队技术骨干
-- 我们的测试人员
-- 我们使用到的开源依赖
-
----
+项目许可证见 [LICENSE](LICENSE)。源码基础来自 [MCP919](https://github.com/Marcelektro/MCP-919)，构建与 LWJGL 3 集成参考 [MCP919-LWJGL3-Gradle](https://github.com/RATMC/MCP919-LWJGL3-Gradle)。分发时应遵守适用的许可证和 Minecraft 条款，不要捆绑分发完整游戏文件。

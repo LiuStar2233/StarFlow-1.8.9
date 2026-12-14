@@ -5,7 +5,7 @@ import com.google.gson.*;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.JsonUtils;
 import net.minecraft.util.MathHelper;
-import org.lwjgl.util.vector.Vector3f;
+import org.joml.Vector3f;
 
 import java.lang.reflect.Type;
 import java.util.Map;
@@ -78,7 +78,7 @@ public class BlockPart {
             if (p_178256_1_.has("rotation")) {
                 final JsonObject jsonobject = JsonUtils.getJsonObject(p_178256_1_, "rotation");
                 final Vector3f vector3f = parsePosition(jsonobject, "origin");
-                vector3f.scale(0.0625F);
+                vector3f.mul(0.0625F);
                 final EnumFacing.Axis enumfacing$axis = parseAxis(jsonobject);
                 final float f = parseAngle(jsonobject);
                 final boolean flag = JsonUtils.getBoolean(jsonobject, "rescale", false);

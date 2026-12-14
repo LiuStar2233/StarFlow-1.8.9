@@ -1,7 +1,7 @@
 package net.minecraft.util;
 
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Window;
 
 public class MouseHelper {
     /**
@@ -18,7 +18,7 @@ public class MouseHelper {
      * Grabs the mouse cursor it doesn't move and isn't seen.
      */
     public void grabMouseCursor() {
-        Mouse.setGrabbed(true);
+        Lwjgl3Mouse.setGrabbed(true);
         this.deltaX = 0;
         this.deltaY = 0;
     }
@@ -27,12 +27,13 @@ public class MouseHelper {
      * Ungrabs the mouse cursor so it can be moved and set it to the center of the screen
      */
     public void ungrabMouseCursor() {
-        Mouse.setCursorPosition(Display.getWidth() / 2, Display.getHeight() / 2);
-        Mouse.setGrabbed(false);
+        // GLFW ignores glfwSetCursorPos while the cursor is disabled, so release first.
+        Lwjgl3Mouse.setGrabbed(false);
+        Lwjgl3Mouse.setCursorPosition(Lwjgl3Window.getWidth() / 2, Lwjgl3Window.getHeight() / 2);
     }
 
     public void mouseXYChange() {
-        this.deltaX = Mouse.getDX();
-        this.deltaY = Mouse.getDY();
+        this.deltaX = Lwjgl3Mouse.getDX();
+        this.deltaY = Lwjgl3Mouse.getDY();
     }
 }

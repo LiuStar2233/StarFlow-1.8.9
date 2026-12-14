@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN" monitorInterval="30">
+    <Properties>
+        <Property name="LOG_PATTERN">[%d{HH:mm:ss}] [%t/%level] [%logger{1}]: %msg%n</Property>
+        <Property name="LOG_FILE_PATH">logs/starflow.log</Property>
+    </Properties>
+
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="${LOG_PATTERN}" />
+        </Console>
+
+        <RollingRandomAccessFile name="File"
+                                 fileName="${LOG_FILE_PATH}"
+                                 filePattern="logs/starflow-%d{yyyy-MM-dd}-%i.log.gz"
+                                 immediateFlush="false"
+                                 append="true">
+            <PatternLayout pattern="${LOG_PATTERN}" />
+            <Policies>
+                <OnStartupTriggeringPolicy />
+                <SizeBasedTriggeringPolicy size="20 MB" />
+                <TimeBasedTriggeringPolicy interval="1" modulate="true" />
+            </Policies>
+            <DefaultRolloverStrategy max="10"/>
+        </RollingRandomAccessFile>
+
+        <Async name="Async">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="File"/>
+            <includeLocation>true</includeLocation> </Async>
+    </Appenders>
+
+    <Loggers>
+        <Logger name="net.minecraft.client.renderer" level="warn" />
+
+        <Root level="info">
+            <Filters>
+                <RegexFilter regex=".*\$\{.*\}.*" onMatch="DENY" onMismatch="NEUTRAL"/>
+                <MarkerFilter marker="NETWORK_PACKETS" onMatch="DENY" onMismatch="NEUTRAL" />
+            </Filters>
+
+            <AppenderRef ref="Async" />
+        </Root>
+    </Loggers>
+</Configuration>

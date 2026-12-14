@@ -1,12 +1,9 @@
 package io.starflow;
 
-/**
- * @author LiuStar2233
- * @Package io.starflow
- * @ClassName StarFlow.java
- * @description StarFlow 主类
- * @since 2026-02-03
- */
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
-public class StarFlow {
+public final class StarFlow {
+    public static final Logger LOGGER = LogManager.getLogger("StarFlow");
+
 }

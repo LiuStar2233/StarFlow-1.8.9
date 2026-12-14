@@ -27,8 +27,8 @@ import net.minecraft.util.IChatComponent;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
+import io.starflow.platform.lwjgl3.Lwjgl3Keyboard;
+import io.starflow.platform.lwjgl3.Lwjgl3Mouse;
 
 import java.awt.*;
 import java.awt.datatransfer.DataFlavor;
@@ -471,14 +471,14 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
      * Delegates mouse and keyboard input.
      */
     public void handleInput() throws IOException {
-        if (Mouse.isCreated()) {
-            while (Mouse.next()) {
+        if (Lwjgl3Mouse.isCreated()) {
+            while (Lwjgl3Mouse.next()) {
                 this.handleMouseInput();
             }
         }
 
-        if (Keyboard.isCreated()) {
-            while (Keyboard.next()) {
+        if (Lwjgl3Keyboard.isCreated()) {
+            while (Lwjgl3Keyboard.next()) {
                 this.handleKeyboardInput();
             }
         }
@@ -488,11 +488,11 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
      * Handles mouse input.
      */
     public void handleMouseInput() throws IOException {
-        int i = Mouse.getEventX() * this.width / this.mc.displayWidth;
-        int j = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
-        int k = Mouse.getEventButton();
+        int i = Lwjgl3Mouse.getEventX() * this.width / this.mc.displayWidth;
+        int j = this.height - Lwjgl3Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
+        int k = Lwjgl3Mouse.getEventButton();
 
-        if (Mouse.getEventButtonState()) {
+        if (Lwjgl3Mouse.getEventButtonState()) {
             if (this.mc.gameSettings.touchscreen && 0 < touchValue++) {
                 return;
             }
@@ -517,8 +517,8 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
      * Handles keyboard input.
      */
     public void handleKeyboardInput() throws IOException {
-        if (Keyboard.getEventKeyState()) {
-            this.keyTyped(Keyboard.getEventCharacter(), Keyboard.getEventKey());
+        if (Lwjgl3Keyboard.getEventKeyState()) {
+            this.keyTyped(Lwjgl3Keyboard.getEventCharacter(), Lwjgl3Keyboard.getEventKey());
         }
 
         this.mc.dispatchKeypresses();
@@ -602,21 +602,21 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
      * Returns true if either windows ctrl key is down or if either mac meta key is down
      */
     public static boolean isCtrlKeyDown() {
-        return Minecraft.isRunningOnMac ? Keyboard.isKeyDown(219) || Keyboard.isKeyDown(220) : Keyboard.isKeyDown(29) || Keyboard.isKeyDown(157);
+        return Minecraft.isRunningOnMac ? Lwjgl3Keyboard.isKeyDown(219) || Lwjgl3Keyboard.isKeyDown(220) : Lwjgl3Keyboard.isKeyDown(29) || Lwjgl3Keyboard.isKeyDown(157);
     }
 
     /**
      * Returns true if either shift key is down
      */
     public static boolean isShiftKeyDown() {
-        return Keyboard.isKeyDown(42) || Keyboard.isKeyDown(54);
+        return Lwjgl3Keyboard.isKeyDown(42) || Lwjgl3Keyboard.isKeyDown(54);
     }
 
     /**
      * Returns true if either alt key is down
      */
     public static boolean isAltKeyDown() {
-        return Keyboard.isKeyDown(56) || Keyboard.isKeyDown(184);
+        return Lwjgl3Keyboard.isKeyDown(56) || Lwjgl3Keyboard.isKeyDown(184);
     }
 
     public static boolean isKeyComboCtrlX(int keyID) {

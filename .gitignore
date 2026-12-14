@@ -1,47 +1,46 @@
-/pyScripts/
-
-# 构建产物
+# Gradle and build output
+/.gradle/
 /build/
-.gradle/
 /out/
 /bin/
-.kotlinc/
-.kotlin/
+/.kotlin/
+/.kotlinc/
 
-# 运行文件
-/run/
-!/run/assets/
-!/run/saves/
-
-# IDE
-.idea/
+# IDE metadata
+/.idea/
+/.vscode/
 *.iml
 *.iws
 *.ipr
-.vscode/
-.settings/
-.project
-.classpath
-.factorypath
-.springBeans
-.sts4-cache
+/.settings/
+/.project
+/.classpath
+/.factorypath
+/.springBeans
+/.sts4-cache/
 /nbproject/
 /nbbuild/
 /dist/
 /nbdist/
 /.nb-gradle/
-
-# 日志与临时
-**/*.log
-**/*.log.gz
-**/*.tmp
-.DS_Store
-history/
 workspace.xml
 
-# 配置文件
-*.properties
-!gradle.properties
+# Local runtime data. Keep the shared assets and the resource-pack folder marker.
+/run/*
+!/run/assets/
+!/run/assets/**
+!/run/resourcepacks/
+!/run/resourcepacks/.gitkeep
 
-# 必须保留的
-!gradle/wrapper/gradle-wrapper.jar
+# Logs, temporary files, and local machine files
+*.log
+*.log.*
+*.tmp
+.DS_Store
+/history/
+/local.properties
+*.local.properties
+
+# Python utility artifacts
+__pycache__/
+*.py[cod]

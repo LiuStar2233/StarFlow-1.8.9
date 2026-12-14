@@ -3,7 +3,7 @@ package net.minecraft.client.audio;
 import com.google.common.collect.Lists;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import io.starflow.modules.audio.SoundManager;
+import io.starflow.module.audio.SoundManager;
 import net.minecraft.client.resources.IResource;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
@@ -49,7 +49,8 @@ public class SoundHandler implements IResourceManagerReloadListener, ITickable {
 
     public SoundHandler(IResourceManager manager, GameSettings gameSettingsIn) {
         this.mcResourceManager = manager;
-        this.sndManager = new SoundManager(this, gameSettingsIn);
+        // 修复：传入 IResourceManager 实例
+        this.sndManager = new SoundManager(this, gameSettingsIn, manager);
     }
 
     public void onResourceManagerReload(IResourceManager resourceManager) {
@@ -69,13 +70,13 @@ public class SoundHandler implements IResourceManagerReloadListener, ITickable {
                         logger.warn("Invalid sounds.json", runtimeexception);
                     }
                 }
-            } catch (IOException var11) {
+            } catch (IOException ignored) {
             }
         }
     }
 
     protected Map<String, SoundList> getSoundMap(InputStream stream) {
-        Map map;
+        Map<String, SoundList> map;
 
         try {
             map = GSON.fromJson(new InputStreamReader(stream), TYPE);
@@ -118,7 +119,7 @@ public class SoundHandler implements IResourceManagerReloadListener, ITickable {
                         logger.warn("File {} does not exist, cannot add it to event {}", new Object[]{resourcelocation1, location});
                         continue;
                     } catch (IOException ioexception) {
-                        logger.warn("Could not load sound file " + resourcelocation1 + ", cannot add it to event " + location, ioexception);
+                        logger.warn("Could not load sound file {}, cannot add it to event {}", resourcelocation1, location, ioexception);
                         continue;
                     } finally {
                         IOUtils.closeQuietly(inputstream);
@@ -151,6 +152,7 @@ public class SoundHandler implements IResourceManagerReloadListener, ITickable {
         }
     }
 
+    // 恢复 getSound 方法，供 SoundManager 使用
     public SoundEventAccessorComposite getSound(ResourceLocation location) {
         return this.sndRegistry.getObject(location);
     }
@@ -165,8 +167,14 @@ public class SoundHandler implements IResourceManagerReloadListener, ITickable {
     /**
      * Plays the sound in n ticks
      */
+    // STARFLOW-CHANGE
     public void playDelayedSound(ISound sound, int delay) {
-        this.sndManager.playDelayedSound(sound, delay);
+        // 1. 尝试从注册表中获取该声音关联的分类信息
+        SoundEventAccessorComposite accessor = this.sndRegistry.getObject(sound.getSoundLocation());
+        SoundCategory category = (accessor != null) ? accessor.getSoundCategory() : SoundCategory.MASTER;
+
+        // 2. 传入 3 个实参：音效、分类、延迟时间
+        this.sndManager.playDelayedSound(sound, category, delay);
     }
 
     public void setListener(EntityPlayer player, float p_147691_2_) {
@@ -185,11 +193,16 @@ public class SoundHandler implements IResourceManagerReloadListener, ITickable {
         this.sndManager.unloadSoundSystem();
     }
 
+    public void reloadSoundSystem() {
+        this.sndManager.reloadSoundSystem();
+    }
+
     /**
      * Like the old updateEntity(), except more generic.
      */
     public void update() {
         this.sndManager.updateAllSounds();
+        // 不再自动输出 AudioMetrics，改为开发者命令或手动触发
     }
 
     public void resumeSounds() {
