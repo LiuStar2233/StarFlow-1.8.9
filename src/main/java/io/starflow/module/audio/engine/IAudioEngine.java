@@ -5,6 +5,7 @@ import net.minecraft.client.audio.SoundCategory;
 import net.minecraft.util.ResourceLocation;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 /**
  * 音频引擎接口
@@ -81,6 +82,11 @@ public interface IAudioEngine {
      */
     void setMasterVolume(float volume);
     
+    /**
+     * 音频 IO 线程池，用于提交与音频加载相关的后台任务（如预加载）
+     */
+    Executor getIoExecutor();
+
     /**
      * 检查引擎是否运行
      */

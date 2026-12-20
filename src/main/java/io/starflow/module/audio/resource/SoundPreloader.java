@@ -5,6 +5,8 @@ import net.minecraft.client.audio.SoundHandler;
 import net.minecraft.client.audio.SoundPoolEntry;
 import net.minecraft.util.ResourceLocation;
 
+import java.util.concurrent.Executor;
+
 public class SoundPreloader {
     private final SoundHandler handler;
 
@@ -12,7 +14,11 @@ public class SoundPreloader {
         this.handler = handler;
     }
 
-    public void preload() {
+    /**
+     * Warms up the cache for common UI sounds. Decoding must not run on the client thread,
+     * so the actual load is dispatched to the audio IO executor.
+     */
+    public void preload(Executor executor) {
         String[] preloadList = {
                 "minecraft:gui.button.press",
                 "minecraft:random.click",
@@ -26,7 +32,8 @@ public class SoundPreloader {
             if (accessor != null) {
                 SoundPoolEntry entry = accessor.cloneEntry();
                 if (entry != SoundHandler.missing_sound) {
-                    SoundCache.getOrLoad(entry.getSoundPoolEntryLocation());
+                    ResourceLocation actualLocation = entry.getSoundPoolEntryLocation();
+                    executor.execute(() -> SoundCache.getOrLoad(actualLocation));
                 }
             }
         }

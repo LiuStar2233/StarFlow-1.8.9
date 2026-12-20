@@ -136,11 +136,11 @@ public final class StreamWorker {
         }
 
         int queued = alGetSourcei(sourceId, AL_BUFFERS_QUEUED);
-        if (!started && (queued >= 2 || eof || queued == BUFFER_COUNT)) {
-            if (queued > 0) {
-                source.play();
-                started = true;
-            }
+        // 首个缓冲入队后立即启动：若在无缓冲时提前 play()，source 停在 STOPPED 态，
+        // 之后入队的缓冲会被立即标记为 processed，queued 永远到不了 2，播放死锁
+        if (!started && queued > 0) {
+            source.play();
+            started = true;
         } else if (started && !source.isPlaying() && !source.isPaused() && queued > 0) {
             // Restart after an underrun; decoded buffers remain queued and are not discarded.
             source.play();
@@ -196,24 +196,29 @@ public final class StreamWorker {
         resourcesReleased = true;
         active = false;
 
-        if (alIsSource(sourceId)) {
-            source.stop();
-            int queued = alGetSourcei(sourceId, AL_BUFFERS_QUEUED);
-            if (queued > 0) {
-                IntBuffer queuedIds = BufferUtils.createIntBuffer(queued);
-                alSourceUnqueueBuffers(sourceId, queuedIds);
+        // OpenAL 操作在上下文失效（设备丢失/切换）时会抛异常；无论如何都要保证流被关闭
+        try {
+            if (alIsSource(sourceId)) {
+                source.stop();
+                int queued = alGetSourcei(sourceId, AL_BUFFERS_QUEUED);
+                if (queued > 0) {
+                    IntBuffer queuedIds = BufferUtils.createIntBuffer(queued);
+                    alSourceUnqueueBuffers(sourceId, queuedIds);
+                }
+                source.bindBuffer(0);
             }
-            source.bindBuffer(0);
-        }
 
-        for (int i = 0; i < bufferIds.capacity(); i++) {
-            int bufferId = bufferIds.get(i);
-            if (bufferId != 0 && alIsBuffer(bufferId)) alDeleteBuffers(bufferId);
+            for (int i = 0; i < bufferIds.capacity(); i++) {
+                int bufferId = bufferIds.get(i);
+                if (bufferId != 0 && alIsBuffer(bufferId)) alDeleteBuffers(bufferId);
+            }
+            availableBuffers.clear();
+        } catch (Throwable t) {
+            StarFlow.LOGGER.warn("Streaming buffer cleanup skipped: OpenAL context unavailable", t);
+        } finally {
+            // Do not wait on the audio thread. A pending read closes its stream when it exits.
+            if (decodeFuture == null || decodeFuture.isDone() || !decodeRunning.get()) closeStream();
         }
-        availableBuffers.clear();
-
-        // Do not wait on the audio thread. A pending read closes its stream when it exits.
-        if (decodeFuture == null || decodeFuture.isDone() || !decodeRunning.get()) closeStream();
     }
 
     private void closeStream() {

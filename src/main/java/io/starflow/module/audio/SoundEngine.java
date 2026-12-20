@@ -28,6 +28,8 @@ import io.starflow.module.audio.engine.IAudioEngine;
 import static org.lwjgl.openal.AL10.*;
 import static org.lwjgl.openal.ALC10.*;
 import static org.lwjgl.openal.EXTEfx.*;
+import static org.lwjgl.openal.EXTDisconnect.ALC_CONNECTED;
+import static org.lwjgl.openal.EnumerateAllExt.ALC_DEFAULT_ALL_DEVICES_SPECIFIER;
 import static org.lwjgl.system.MemoryStack.*;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
@@ -37,6 +39,11 @@ public final class SoundEngine implements IAudioEngine {
     private long device = NULL;
     private long context = NULL;
     private volatile boolean running = false;
+    /** 仅音频线程访问：当前上下文是否可用（设备丢失/切换后置为 false，等待重建）。 */
+    private boolean contextAlive = false;
+    private boolean disconnectExt;
+    private boolean enumerateAllExt;
+    private String defaultDeviceName;
     private Thread audioThread;
 
     private SourcePool sourcePool;
@@ -65,23 +72,38 @@ public final class SoundEngine implements IAudioEngine {
     }
 
     private void runLoop() {
+        // start() 已将 running 置位。若 shutdown() 先于本线程执行，直接退出；
+        // 不能在这里重新置位 running，否则 shutdown 与初始化的竞态会导致线程无法退出
+        if (!running) {
+            cleanupInternal();
+            return;
+        }
         try {
             initOpenAL();
-            this.sourcePool = new SourcePool(64);
-            this.initFilters();
-            this.running = true;
+            if (context != NULL) {
+                this.sourcePool = new SourcePool(64);
+                this.initFilters();
+            }
+            this.contextAlive = context != NULL;
 
             long lastHealthCheck = System.nanoTime();
             while (running) {
-                processCommands();
-                updateGainControllers();
-                updateStreamingWorkers();
-                cleanupStoppedSources();
+                if (contextAlive) {
+                    processCommands();
+                    updateGainControllers();
+                    updateStreamingWorkers();
+                    cleanupStoppedSources();
+                }
 
                 long currentTime = System.nanoTime();
                 if (currentTime - lastHealthCheck > 3_000_000_000L) {
-                    performHealthCheck();
                     lastHealthCheck = currentTime;
+                    if (!contextAlive || deviceNeedsReinit()) {
+                        reinitAudioContext();
+                        contextAlive = context != NULL;
+                    } else {
+                        performHealthCheck();
+                    }
                 }
                 LockSupport.parkNanos(5_000_000L);
             }
@@ -93,7 +115,7 @@ public final class SoundEngine implements IAudioEngine {
     }
 
     private void initOpenAL() {
-        try (MemoryStack stack = stackPush()) {
+        try {
             this.device = alcOpenDevice((ByteBuffer) null);
             if (device == NULL) throw new IllegalStateException("Failed to open OpenAL device");
 
@@ -103,6 +125,86 @@ public final class SoundEngine implements IAudioEngine {
 
             if (!alcMakeContextCurrent(context)) throw new IllegalStateException("Failed to set current context");
             AL.createCapabilities(deviceCaps);
+
+            // LWJGL3/OpenAL Soft 扩展：设备断连检测与默认输出设备枚举
+            ALCCapabilities alcCaps = ALC.getCapabilities();
+            this.disconnectExt = alcCaps.ALC_EXT_disconnect;
+            this.enumerateAllExt = alcCaps.ALC_ENUMERATE_ALL_EXT;
+            this.defaultDeviceName = enumerateAllExt ? alcGetString(NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER) : null;
+        } catch (Throwable t) {
+            destroyContext();
+            throw t;
+        }
+    }
+
+    /**
+     * 检测输出设备是否断连，或系统默认输出设备是否已切换。仅在音频线程调用。
+     */
+    private boolean deviceNeedsReinit() {
+        if (device == NULL) return true;
+        if (disconnectExt) {
+            try (MemoryStack stack = stackPush()) {
+                IntBuffer connected = stack.mallocInt(1);
+                alcGetIntegerv(device, ALC_CONNECTED, connected);
+                if (alcGetError(device) == ALC_NO_ERROR && connected.get(0) == ALC_FALSE) {
+                    StarFlow.LOGGER.warn("OpenAL device disconnected; audio will be reinitialized.");
+                    return true;
+                }
+            }
+        }
+        if (enumerateAllExt) {
+            String currentDefault = alcGetString(NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
+            if (currentDefault != null && !currentDefault.equals(defaultDeviceName)) {
+                StarFlow.LOGGER.info("Default audio output device changed: {} -> {}", defaultDeviceName, currentDefault);
+                defaultDeviceName = currentDefault;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 设备断连或切换后重建 OpenAL 上下文：先停止并释放旧上下文上的全部资源，
+     * 再重新打开设备。失败时保持无上下文状态，健康检查会在下一轮重试。
+     * 仅在音频线程调用。
+     */
+    private void reinitAudioContext() {
+        StarFlow.LOGGER.info("Reinitializing OpenAL context (audio device changed or lost).");
+        streamingWorkers.forEach(StreamWorker::stop);
+        streamingWorkers.clear();
+        activeSources.values().forEach(this::releaseSource);
+        activeSources.clear();
+        pendingSounds.clear();
+        gainControllers.clear();
+        sourceFilters.clear();
+        if (sourcePool != null) {
+            sourcePool.deleteAll();
+            sourcePool = null;
+        }
+        SoundCache.purge(); // 旧 buffer id 属于已销毁的上下文，必须整体丢弃
+        destroyContext();
+        try {
+            initOpenAL();
+        } catch (Throwable t) {
+            StarFlow.LOGGER.warn("OpenAL device unavailable after reinit; will retry.", t);
+            return;
+        }
+        this.sourcePool = new SourcePool(64);
+        this.initFilters();
+        StarFlow.LOGGER.info("OpenAL context reinitialized successfully.");
+    }
+
+    private void destroyContext() {
+        try (MemoryStack stack = stackPush()) {
+            if (context != NULL) {
+                alcMakeContextCurrent(NULL);
+                alcDestroyContext(context);
+                context = NULL;
+            }
+            if (device != NULL) {
+                alcCloseDevice(device);
+                device = NULL;
+            }
         }
     }
 
@@ -124,30 +226,32 @@ public final class SoundEngine implements IAudioEngine {
 
     private void cleanupInternal() {
         this.running = false;
+        this.contextAlive = false;
         // Handlers early-return once running is false, so draining releases in-flight
         // PCM buffers and completes pending futures instead of leaking them.
         processCommands();
-        streamingWorkers.forEach(StreamWorker::stop);
+        // 上下文可能已失效（设备丢失且重建失败），OpenAL 清理阶段需容忍异常，保证流与线程仍被关闭
+        try {
+            streamingWorkers.forEach(StreamWorker::stop);
+        } catch (Throwable t) {
+            StarFlow.LOGGER.warn("Streaming worker cleanup skipped: OpenAL context unavailable", t);
+        }
         streamingWorkers.clear();
         if (ioExecutor != null) {
             ioExecutor.shutdownNow();
         }
-        if (sourcePool != null) {
-            sourcePool.deleteAll();
+        try {
+            if (sourcePool != null) {
+                sourcePool.deleteAll();
+            }
+        } catch (Throwable t) {
+            StarFlow.LOGGER.warn("Source pool cleanup skipped: OpenAL context unavailable", t);
         }
         gainControllers.clear();
         activeSources.clear();
+        pendingSounds.clear();
 
-        try (MemoryStack stack = stackPush()) {
-            if (context != NULL) {
-                alcDestroyContext(context);
-                context = NULL;
-            }
-            if (device != NULL) {
-                alcCloseDevice(device);
-                device = NULL;
-            }
-        }
+        destroyContext();
         StarFlow.LOGGER.info("Audio system resources fully reclaimed.");
     }
 
@@ -420,16 +524,30 @@ public final class SoundEngine implements IAudioEngine {
         pendingSounds.remove(sound);
         submit(() -> {
             AudioSource source = activeSources.remove(sound);
-            if (source != null) {
-                streamingWorkers.removeIf(worker -> {
-                    if (worker.getSource() == source) {
-                        worker.stop();
-                        return true;
+            if (source == null && sound != null) {
+                // 回退：事件路径（如唱片机停止事件）重建的 ISound 与播放实例不同时，
+                // 按声音位置匹配，保证同位置的声音仍能被停止
+                for (Map.Entry<ISound, AudioSource> entry : activeSources.entrySet()) {
+                    if (sound.getSoundLocation().equals(entry.getKey().getSoundLocation())) {
+                        source = activeSources.remove(entry.getKey());
+                        StarFlow.LOGGER.info("[SF-AUDIO-DIAG] stopSingleSound matched by location fallback: {}", sound.getSoundLocation());
+                        break;
                     }
-                    return false;
-                });
-                releaseSource(source);
+                }
             }
+            if (source == null) {
+                StarFlow.LOGGER.info("[SF-AUDIO-DIAG] stopSingleSound: no active source for {} (pending removed)", sound == null ? "null" : sound.getSoundLocation());
+                return;
+            }
+            final AudioSource sourceToRelease = source;
+            streamingWorkers.removeIf(worker -> {
+                if (worker.getSource() == sourceToRelease) {
+                    worker.stop();
+                    return true;
+                }
+                return false;
+            });
+            releaseSource(sourceToRelease);
         });
     }
 
@@ -473,8 +591,9 @@ public final class SoundEngine implements IAudioEngine {
     }
 
     private void performHealthCheck() {
-        if (alGetError() != AL_NO_ERROR) {
-            StarFlow.LOGGER.warn("OpenAL error detected.");
+        int error = alGetError();
+        if (error != AL_NO_ERROR) {
+            StarFlow.LOGGER.warn("OpenAL error detected: 0x{}", Integer.toHexString(error));
         }
         if (sourcePool != null && activeSources.size() > sourcePool.getMaxSources() * 0.8) {
             StarFlow.LOGGER.warn("High audio source usage: {}/{}", activeSources.size(), sourcePool.getMaxSources());
@@ -501,6 +620,11 @@ public final class SoundEngine implements IAudioEngine {
     
     public void setMasterVolume(float volume) {
         submit(() -> alListenerf(AL_GAIN, volume));
+    }
+
+    @Override
+    public ExecutorService getIoExecutor() {
+        return ioExecutor;
     }
 
     public boolean isRunning() {

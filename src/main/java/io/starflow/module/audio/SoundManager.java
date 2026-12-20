@@ -59,7 +59,7 @@ public final class SoundManager {
             this.engine.start();
             this.engine.setMasterVolume(this.options.getSoundLevel(SoundCategory.MASTER));
             StarFlow.LOGGER.info(LOG_MARKER, "StarFlow 音频系统已初始化。");
-            preloader.preload();
+            preloader.preload(engine.getIoExecutor());
             
             if (!MemoryTracker.checkMemoryUsage()) {
                 StarFlow.LOGGER.warn("音频系统初始化时检测到内存使用偏高");
@@ -185,22 +185,28 @@ public final class SoundManager {
         
         float maxDistance = 16.0F;
 
+        // 世界状态（玩家、遮挡射线检测、坐标）只能在客户端线程读取；
+        // 回调在音频线程执行，这里先把不可变快照准备好
+        float occlusion = 0.0f;
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        if (player != null && sound.getAttenuationType() != ISound.AttenuationType.NONE) {
+            occlusion = OcclusionCalculator.calculateOcclusion(player, sound);
+        }
+        final float initialOcclusion = occlusion;
+        final float posX = sound.getXPosF();
+        final float posY = sound.getYPosF();
+        final float posZ = sound.getZPosF();
+
         // Use the new playAndFadeIn method from SoundEngine
         engine.playAndFadeIn(sound, actualLocation, isStreaming, finalVolume, finalPitch, maxDistance, fadeInTicks).thenAccept(audioSource -> {
             if (audioSource != null) {
                 PlayingSound playingSound = new PlayingSound(sound, category, entry, (AudioSource) audioSource);
                 playingSounds.put(sound, playingSound);
-
-                EntityPlayer player = Minecraft.getMinecraft().thePlayer;
-                float occlusion = 0.0f;
-                if (player != null && sound.getAttenuationType() != ISound.AttenuationType.NONE) {
-                    occlusion = OcclusionCalculator.calculateOcclusion(player, sound);
-                    if (occlusion > 0) {
-                        engine.updateOcclusion(sound, occlusion);
-                    }
+                if (initialOcclusion > 0) {
+                    engine.updateOcclusion(sound, initialOcclusion);
                 }
-                // Initialize SoundState with actual values
-                playingSound.setSoundState(new io.starflow.module.audio.engine.SoundState(sound.getXPosF(), sound.getYPosF(), sound.getZPosF(), finalVolume, finalPitch, occlusion));
+                // Initialize SoundState with the values captured on the client thread
+                playingSound.setSoundState(new io.starflow.module.audio.engine.SoundState(posX, posY, posZ, finalVolume, finalPitch, initialOcclusion));
             }
         });
     }
@@ -215,6 +221,7 @@ public final class SoundManager {
                 tickableSounds.remove(sound);
             }
             playingSounds.remove(sound); // Remove from playingSounds map
+            StarFlow.LOGGER.info(LOG_MARKER, "[SF-AUDIO-DIAG] stopSound {}", sound.getSoundLocation());
             this.engine.stopSingleSound(sound);
         }
     }

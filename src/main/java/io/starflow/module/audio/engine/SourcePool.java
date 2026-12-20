@@ -45,7 +45,8 @@ public class SourcePool {
     }
 
     public void release(AudioSource source) {
-        if (source != null && allSources.contains(source)) {
+        // 防止重复归还导致同一个音源出现在空闲队列中两次
+        if (source != null && allSources.contains(source) && !freeSources.contains(source)) {
             source.reset();
             freeSources.offer(source);
         }

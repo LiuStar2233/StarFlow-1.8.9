@@ -108,14 +108,14 @@ public class SoundLoader {
             encodedBuffer.flip();
 
             if (physicalPath.endsWith(".ogg")) {
-                AudioData data = decodeOgg(encodedBuffer);
+                AudioData data = decodeOgg(encodedBuffer, physicalLocation);
                 if (data != null) {
                     recordAllocation("OGG_Audio", data.pcmData.capacity());
                 }
                 return data;
             }
             if (physicalPath.endsWith(".wav")) {
-                AudioData data = decodeWav(encodedBuffer);
+                AudioData data = decodeWav(encodedBuffer, physicalLocation);
                 if (data != null) {
                     recordAllocation("WAV_Audio", data.pcmData.capacity());
                 }
@@ -204,49 +204,63 @@ public class SoundLoader {
         }
     }
 
-    private static AudioData decodeOgg(ByteBuffer encodedBuffer) {
+    private static AudioData decodeOgg(ByteBuffer encodedBuffer, ResourceLocation location) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer channels = stack.mallocInt(1);
             IntBuffer sampleRate = stack.mallocInt(1);
             
             ShortBuffer pcm = STBVorbis.stb_vorbis_decode_memory(encodedBuffer, channels, sampleRate);
             if (pcm == null) {
-                StarFlow.LOGGER.error("OGG 解码失败");
+                StarFlow.LOGGER.error("OGG 解码失败: {}", location);
                 return null;
             }
             
             return convertToAudioData(pcm, channels.get(0), sampleRate.get(0));
         } catch (Exception e) {
-            StarFlow.LOGGER.error("OGG 解码异常", e);
+            StarFlow.LOGGER.error("OGG 解码异常: {}", location, e);
             return null;
         }
     }
 
-    private static AudioData decodeWav(ByteBuffer encodedBuffer) {
-        ByteBuffer pcmData = null;
+    private static AudioData decodeWav(ByteBuffer encodedBuffer, ResourceLocation location) {
+        // WAV 是小端格式；显式指定 LITTLE_ENDIAN，不依赖运行平台的本地字节序假设
+        encodedBuffer.order(java.nio.ByteOrder.LITTLE_ENDIAN);
         int format = -1;
         int sampleRate = 0;
-        
+        int dataPosition = -1;
+        int dataLength = 0;
+
         try {
-            // 检查 RIFF header
-            if (encodedBuffer.getInt() != 0x46464952) { // "RIFF"
-                StarFlow.LOGGER.error("不是有效的 WAV 文件");
+            if (encodedBuffer.remaining() < 12) {
+                StarFlow.LOGGER.error("WAV 文件过小，RIFF 头不完整: {}", location);
                 return null;
             }
-            
-            encodedBuffer.getInt(); // 文件大小（跳过）
-            
-            if (encodedBuffer.getInt() != 0x45564157) { // "WAVE"
-                StarFlow.LOGGER.error("不是有效的 WAV 文件");
+            if (encodedBuffer.getInt() != 0x46464952) { // "RIFF" (小端)
+                StarFlow.LOGGER.error("不是有效的 WAV 文件: {}", location);
                 return null;
             }
-            
-            // 查找 fmt chunk
+            encodedBuffer.getInt(); // RIFF 文件大小（跳过）
+            if (encodedBuffer.getInt() != 0x45564157) { // "WAVE" (小端)
+                StarFlow.LOGGER.error("不是有效的 WAV 文件: {}", location);
+                return null;
+            }
+
+            // 逐个扫描 chunk；data 可能出现在 fmt 之前，因此记录 data 位置后继续扫描
             while (encodedBuffer.remaining() >= 8) {
                 int chunkId = encodedBuffer.getInt();
                 int chunkSize = encodedBuffer.getInt();
-                
+                if (chunkSize < 0) {
+                    StarFlow.LOGGER.error("WAV chunk 大小无效: {}", location);
+                    return null;
+                }
+                // 损坏或截断文件的 chunkSize 可能超出实际数据范围，限制在缓冲区内避免越界读取
+                int size = Math.min(chunkSize, encodedBuffer.remaining());
+
                 if (chunkId == 0x20746D66) { // "fmt "
+                    if (size < 16) {
+                        StarFlow.LOGGER.error("WAV fmt 块不完整: {}", location);
+                        return null;
+                    }
                     short audioFormat = encodedBuffer.getShort();
                     short channels = encodedBuffer.getShort();
                     sampleRate = encodedBuffer.getInt();
@@ -258,41 +272,55 @@ public class SoundLoader {
                         StarFlow.LOGGER.error("不支持的 WAV 压缩格式: {}", audioFormat);
                         return null;
                     }
-
-                    if (channels == 1) {
-                        format = (bitsPerSample == 8) ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16;
-                    } else {
-                        format = (bitsPerSample == 8) ? AL_FORMAT_STEREO8 : AL_FORMAT_STEREO16;
+                    if (channels != 1 && channels != 2) {
+                        StarFlow.LOGGER.error("不支持的 WAV 声道数: {}", channels);
+                        return null;
                     }
-
-                    // 如果 chunkSize > 16，跳过额外的字节
-                    if (chunkSize > 16) {
-                        encodedBuffer.position(encodedBuffer.position() + (chunkSize - 16));
+                    if (bitsPerSample != 8 && bitsPerSample != 16) {
+                        StarFlow.LOGGER.error("不支持的 WAV 位深度: {}", bitsPerSample);
+                        return null;
                     }
+                    format = (channels == 1)
+                            ? (bitsPerSample == 8 ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16)
+                            : (bitsPerSample == 8 ? AL_FORMAT_STEREO8 : AL_FORMAT_STEREO16);
+
+                    // chunkSize > 16 时跳过扩展字段（如 cbSize）
+                    encodedBuffer.position(encodedBuffer.position() + (size - 16));
                 } else if (chunkId == 0x61746164) { // "data"
-                    // 读取 PCM 数据
-                    byte[] audioBytes = new byte[chunkSize];
-                    encodedBuffer.get(audioBytes);
-
-                    pcmData = MemoryUtil.memAlloc(chunkSize);
-                    pcmData.put(audioBytes).flip();
-                    break; // 找到数据块后停止
+                    dataPosition = encodedBuffer.position();
+                    dataLength = size;
+                    encodedBuffer.position(encodedBuffer.position() + size);
                 } else {
-                    // 跳过未知块
-                    encodedBuffer.position(encodedBuffer.position() + chunkSize);
+                    // 跳过未知 chunk（LIST、fact 等）
+                    encodedBuffer.position(encodedBuffer.position() + size);
+                }
+
+                // RIFF 规定 chunk 按 2 字节对齐，奇数长度后有一个填充字节
+                if ((chunkSize & 1) != 0 && encodedBuffer.remaining() > 0) {
+                    encodedBuffer.get();
                 }
             }
 
-            if (pcmData != null && format != -1) {
-                return new AudioData(pcmData, format, sampleRate);
-            } else {
-                if (pcmData != null) MemoryUtil.memFree(pcmData);
+            if (dataPosition < 0) {
+                StarFlow.LOGGER.error("WAV 文件缺少 data 块: {}", location);
+                return null;
+            }
+            if (format == -1) {
+                StarFlow.LOGGER.error("WAV 文件缺少 fmt 块: {}", location);
+                return null;
+            }
+            if (dataLength <= 0) {
+                StarFlow.LOGGER.error("WAV data 块为空: {}", location);
                 return null;
             }
 
+            ByteBuffer pcmData = MemoryUtil.memAlloc(dataLength);
+            encodedBuffer.position(dataPosition).limit(dataPosition + dataLength);
+            pcmData.put(encodedBuffer);
+            pcmData.flip();
+            return new AudioData(pcmData, format, sampleRate);
         } catch (Exception e) {
-            StarFlow.LOGGER.error("WAV 解码异常", e);
-            if (pcmData != null) MemoryUtil.memFree(pcmData);
+            StarFlow.LOGGER.error("WAV 解码失败: {}", location, e);
             return null;
         }
     }

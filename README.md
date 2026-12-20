@@ -5,7 +5,7 @@ StarFlow is a Minecraft 1.8.9 client project based on MCP919 decompiled sources.
 ## Current status
 
 - The game uses GLFW/LWJGL 3 window, keyboard, and mouse adapters. Some LWJGL 2 APIs and dependencies remain; the migration is incomplete.
-- Minecraft's `SoundHandler` is connected to StarFlow's `SoundManager` and OpenAL implementation. Source code includes resource loading, playback, streaming audio, and scheduling components; runtime performance and compatibility still require validation.
+- Minecraft's `SoundHandler` is connected to StarFlow's `SoundManager` and OpenAL implementation. The audio system covers resource loading (OGG/WAV), static and streaming playback, and device hot-swap detection. The Step 1 audio stabilization pass fixed WAV decoding, a streaming-playback startup deadlock, audio-thread world access, cache lock contention, and OpenAL device loss recovery; in-client validation of device switching is still pending.
 - Mixin dependencies and a configuration file are present, but the current configuration declares no mixins. This does not mean features are already injected through Mixin.
 - No `src/test` automated test source set is configured.
 - `.agents/ERROR.md` contains a historical runtime log; it is not a report of the current build result.
@@ -26,13 +26,14 @@ On Windows, use `gradlew.bat`. `RunClient` launches the development client from 
 
 ```text
 StarFlow-1.8.9/
-├── .agents/                 Repository agent instructions and local diagnostics
 ├── .agents/                 Agent instructions, project notes, and local diagnostics
+├── docs/                    Locally generated development reports (kept out of git)
 ├── tools/                   Developer utilities
 ├── src/main/java/
 │   ├── io/starflow/         StarFlow platform and audio implementation
 │   └── net/minecraft/       Minecraft 1.8.9 sources
 ├── src/main/resources/      Game assets, OptiFine docs, and Mixin config
+├── run/                     Development client directory; shared assets are tracked, runtime data is not
 ├── build.gradle.kts         Gradle build configuration
 └── gradle/                  Gradle Wrapper configuration
 ```
@@ -41,6 +42,7 @@ StarFlow-1.8.9/
 
 - [Audio development notes](.agents/audio-development.md): implementation boundaries and items still needing validation.
 - [Developer tools](.agents/developer-tools.md): usage for the tree, directory comparison, and legacy resource cleanup utilities.
+- `docs/development/` holds locally generated work reports (for example, the Step 1 audio optimization report). These are generated artifacts; regenerate them from the accompanying goal files instead of relying on checked-in copies, and keep them out of git.
 - Minecraft/OptiFine format references remain under `src/main/resources/doc/` with the game resources.
 
 ## Development constraints

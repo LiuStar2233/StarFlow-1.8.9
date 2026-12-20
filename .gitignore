@@ -25,11 +25,23 @@
 /.nb-gradle/
 workspace.xml
 
-# Local runtime data. Keep the shared assets and the resource-pack folder marker.
+# Generated reports, local notes, and screenshots
+/docs/
+/.screenshots/
+
+# Local runtime data. Shared assets, world saves, tracked config files and the
+# resource-pack folder marker are kept; logs, crash-reports, and other runtime
+# output generated under run/ stay untracked.
 /run/*
 !/run/assets/
 !/run/assets/**
+!/run/saves/
+!/run/saves/**
+!/run/options.txt
+!/run/optionsof.txt
+!/run/usercache.json
 !/run/resourcepacks/
+/run/resourcepacks/*
 !/run/resourcepacks/.gitkeep
 
 # Logs, temporary files, and local machine files
