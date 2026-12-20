@@ -220,8 +220,7 @@ public final class SoundManager {
             if (sound instanceof ITickableSound) {
                 tickableSounds.remove(sound);
             }
-            playingSounds.remove(sound); // Remove from playingSounds map
-            StarFlow.LOGGER.info(LOG_MARKER, "[SF-AUDIO-DIAG] stopSound {}", sound.getSoundLocation());
+            playingSounds.remove(sound);
             this.engine.stopSingleSound(sound);
         }
     }

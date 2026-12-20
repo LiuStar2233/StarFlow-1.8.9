@@ -4,7 +4,7 @@ version: "1.0"
 profile:
   name: qodana.recommended
 
-# 排除目录
+# 排除目录：构建缓存、生成文件、依赖与运行时数据
 exclude:
   - paths:
       - .gradle
@@ -12,8 +12,8 @@ exclude:
       - build
       - gradle
       - libs
-      - pyScripts
       - run
+      - tools
 
 # 开启特定的冗余检查（注意缩进和层级）
 include:

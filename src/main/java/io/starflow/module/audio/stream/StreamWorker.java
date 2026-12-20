@@ -27,7 +27,11 @@ public final class StreamWorker {
     private final IntBuffer singleBuffer = BufferUtils.createIntBuffer(1);
     private final ArrayDeque<Integer> availableBuffers = new ArrayDeque<>(BUFFER_COUNT);
     private final ByteBuffer decodeBuffer = BufferUtils.createByteBuffer(BUFFER_SIZE);
-    private final AtomicBoolean decodeRunning = new AtomicBoolean();
+    /**
+     * 流的所有权握手：true 表示 stop() 已接管并负责关闭，解码任务不得再触碰原生句柄；
+     * false 表示任务可以持有流。谁 CAS 成功谁负责关闭，避免在原生句柄使用中途释放。
+     */
+    private final AtomicBoolean streamTakenOver = new AtomicBoolean();
 
     private CompletableFuture<Chunk> decodeFuture;
     private volatile boolean active = true;
@@ -157,7 +161,10 @@ public final class StreamWorker {
         decodeBuffer.clear();
         try {
             decodeFuture = CompletableFuture.supplyAsync(() -> {
-                decodeRunning.set(true);
+                if (!streamTakenOver.compareAndSet(false, true)) {
+                    // stop() 已接管流并将其关闭：本任务不得触碰原生句柄
+                    return new Chunk(0, true);
+                }
                 int total = 0;
                 boolean reachedEof = false;
                 boolean resetAfterEof = false;
@@ -179,7 +186,8 @@ public final class StreamWorker {
                 } catch (Throwable t) {
                     throw new IllegalStateException(t);
                 } finally {
-                    decodeRunning.set(false);
+                    streamTakenOver.set(false);
+                    // 任务结束后由持有者关闭流；不阻塞音频线程等待 IO
                     if (!active) closeStream();
                 }
                 decodeBuffer.flip();
@@ -187,6 +195,8 @@ public final class StreamWorker {
             }, ioExecutor);
         } catch (RuntimeException e) {
             eof = true;
+            // 任务未提交成功，不会有其他线程再关闭流，必须立即回收
+            closeStream();
             StarFlow.LOGGER.error("Could not schedule audio stream decoding", e);
         }
     }
@@ -216,8 +226,11 @@ public final class StreamWorker {
         } catch (Throwable t) {
             StarFlow.LOGGER.warn("Streaming buffer cleanup skipped: OpenAL context unavailable", t);
         } finally {
-            // Do not wait on the audio thread. A pending read closes its stream when it exits.
-            if (decodeFuture == null || decodeFuture.isDone() || !decodeRunning.get()) closeStream();
+            if (streamTakenOver.compareAndSet(false, true)) {
+                // 没有解码任务持有流，由本线程立即关闭；
+                // 若任务正在解码，则由任务结束时自行关闭，避免在音频线程等待原生解码
+                closeStream();
+            }
         }
     }
 

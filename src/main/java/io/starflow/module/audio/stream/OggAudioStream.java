@@ -26,6 +26,7 @@ public class OggAudioStream implements IAudioStream {
 
     public OggAudioStream(Path path) throws IOException {
         this.sourcePath = path;
+        boolean success = false;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer error = stack.mallocInt(1);
             this.handle = STBVorbis.stb_vorbis_open_filename(path.toAbsolutePath().toString(), error, null);
@@ -39,11 +40,30 @@ public class OggAudioStream implements IAudioStream {
                 throw new IOException("STB failed to open OGG from file: " + path + ", error: " + error.get(0));
             }
 
-            STBVorbisInfo info = STBVorbisInfo.malloc(stack);
-            STBVorbis.stb_vorbis_get_info(handle, info);
-            this.channels = info.channels();
-            this.sampleRate = info.sample_rate();
-            this.format = (channels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
+            try {
+                STBVorbisInfo info = STBVorbisInfo.malloc(stack);
+                STBVorbis.stb_vorbis_get_info(handle, info);
+                this.channels = info.channels();
+                this.sampleRate = info.sample_rate();
+                if (this.channels != 1 && this.channels != 2) {
+                    // 多声道音频不能错误地按双声道解码播放
+                    throw new IOException("Unsupported OGG channel count: " + this.channels);
+                }
+                if (this.sampleRate <= 0) {
+                    throw new IOException("Invalid OGG sample rate: " + this.sampleRate);
+                }
+                this.format = (channels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
+                success = true;
+            } finally {
+                if (!success) {
+                    // 校验失败必须释放已打开的原生句柄和临时文件
+                    STBVorbis.stb_vorbis_close(handle);
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
         }
     }
 
@@ -63,7 +83,8 @@ public class OggAudioStream implements IAudioStream {
 
     @Override
     public boolean reset() {
-        if (handle != 0) {
+        // close 后 handle 已释放，不得再触碰原生句柄
+        if (!isClosed.get() && handle != 0) {
             STBVorbis.stb_vorbis_seek_start(handle);
             return true;
         }

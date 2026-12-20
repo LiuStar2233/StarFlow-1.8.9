@@ -31,6 +31,8 @@ public class SoundCache {
     private static final class PendingLoad {
         private final CompletableFuture<SoundLoader.AudioData> future = new CompletableFuture<>();
         private final AtomicBoolean owner = new AtomicBoolean(false);
+        /** 加载期间发生 purge 时置位：结果被丢弃，等待者需重新发起本代际加载。 */
+        private volatile boolean invalidated;
     }
 
     public static void setResourceManager(IResourceManager manager) {
@@ -82,15 +84,38 @@ public class SoundCache {
      * loading already runs on the engine's IO pool), so no extra threads are created.
      */
     private static SoundLoader.AudioData loadAndCache(ResourceLocation location) {
-        PendingLoad load = pendingLoads.computeIfAbsent(location, loc -> new PendingLoad());
-        if (load.owner.compareAndSet(false, true)) {
-            SoundLoader.AudioData data = null;
+        while (true) {
+            PendingLoad load = pendingLoads.computeIfAbsent(location, loc -> new PendingLoad());
+            if (load.owner.compareAndSet(false, true)) {
+                return doLoad(location, load);
+            }
             try {
-                long generation = purgeGeneration;
-                data = SoundLoader.loadAndDecode(location, resourceManager);
-                if (data != null) {
+                SoundLoader.AudioData result = load.future.get();
+                if (result != null || !load.invalidated) {
+                    return result;
+                }
+                // 结果为 null 且任务被 purge 取消：等待者不能把旧代际的空结果直接
+                // 返回给调用者，应重新发起本代际的加载
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (ExecutionException e) {
+                StarFlow.LOGGER.error("音频资源加载失败: {}", location, e.getCause());
+                return null;
+            }
+        }
+    }
+
+    private static SoundLoader.AudioData doLoad(ResourceLocation location, PendingLoad load) {
+        SoundLoader.AudioData data = null;
+        try {
+            long generation = purgeGeneration;
+            data = SoundLoader.loadAndDecode(location, resourceManager);
+            if (data != null) {
+                synchronized (LOCK) {
                     if (generation != purgeGeneration) {
                         // 加载期间缓存被清空（资源重载）；旧结果不得污染新缓存
+                        load.invalidated = true;
                         data.release();
                         data = null;
                     } else {
@@ -101,24 +126,15 @@ public class SoundCache {
                         }
                     }
                 }
-            } catch (Throwable t) {
-                StarFlow.LOGGER.error("音频资源加载失败: {}", location, t);
-                data = null;
-            } finally {
-                pendingLoads.remove(location, load);
-                load.future.complete(data);
             }
-            return data;
+        } catch (Throwable t) {
+            StarFlow.LOGGER.error("音频资源加载失败: {}", location, t);
+            data = null;
+        } finally {
+            pendingLoads.remove(location, load);
+            load.future.complete(data);
         }
-        try {
-            return load.future.get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException e) {
-            StarFlow.LOGGER.error("音频资源加载失败: {}", location, e.getCause());
-            return null;
-        }
+        return data;
     }
 
     /**
@@ -133,21 +149,23 @@ public class SoundCache {
 
         synchronized (bufferCache) {
             bufferId = bufferCache.get(location);
-            if (bufferId != null) return bufferId;
-
-            int newBufferId = AL10.alGenBuffers();
-            AL10.alBufferData(newBufferId, data.format, data.pcmData, data.sampleRate);
-            bufferCache.put(location, newBufferId);
-
-            synchronized (LOCK) {
-                SoundLoader.AudioData cached = cache.get(location);
-                if (cached == data) {
-                    cache.remove(location);
-                    data.release();
-                }
+            if (bufferId == null) {
+                int newBufferId = AL10.alGenBuffers();
+                AL10.alBufferData(newBufferId, data.format, data.pcmData, data.sampleRate);
+                bufferCache.put(location, newBufferId);
+                bufferId = newBufferId;
             }
-            return newBufferId;
         }
+
+        // 锁外移交引用：锁顺序统一为 LOCK -> bufferCache，避免与 purge 死锁
+        synchronized (LOCK) {
+            SoundLoader.AudioData cached = cache.get(location);
+            if (cached == data) {
+                cache.remove(location);
+                data.release();
+            }
+        }
+        return bufferId;
     }
 
     /**
@@ -161,7 +179,9 @@ public class SoundCache {
         synchronized (LOCK) {
             cache.values().forEach(SoundLoader.AudioData::release);
             cache.clear();
-            bufferCache.clear();
+            synchronized (bufferCache) {
+                bufferCache.clear();
+            }
             purgeGeneration++;
         }
     }

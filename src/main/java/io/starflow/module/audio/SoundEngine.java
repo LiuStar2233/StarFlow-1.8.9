@@ -47,6 +47,8 @@ public final class SoundEngine implements IAudioEngine {
     private Thread audioThread;
 
     private SourcePool sourcePool;
+    /** 每次 start() 递增；音频线程只处理属于自己代际的生命周期，防止重启竞态。 */
+    private volatile int epoch;
 
     private final Map<ISound, AudioSource> activeSources = new ConcurrentHashMap<>();
     private final Set<ISound> pendingSounds = ConcurrentHashMap.newKeySet();
@@ -59,27 +61,38 @@ public final class SoundEngine implements IAudioEngine {
     public void start() {
         if (running) return;
         running = true;
+        final int myEpoch = ++epoch;
+        final ExecutorService io = createIoExecutor();
+        this.ioExecutor = io;
+        audioThread = new Thread(() -> runLoop(myEpoch, io), "StarFlow Audio Thread");
+        audioThread.setDaemon(true);
+        audioThread.start();
+    }
+
+    private ExecutorService createIoExecutor() {
         int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-        ioExecutor = new ThreadPoolExecutor(threads, threads, 0L, TimeUnit.MILLISECONDS,
+        return new ThreadPoolExecutor(threads, threads, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(128), r -> {
             Thread t = new Thread(r, "StarFlow Audio IO");
             t.setDaemon(true);
             return t;
         }, new ThreadPoolExecutor.AbortPolicy());
-        audioThread = new Thread(this::runLoop, "StarFlow Audio Thread");
-        audioThread.setDaemon(true);
-        audioThread.start();
     }
 
-    private void runLoop() {
-        // start() 已将 running 置位。若 shutdown() 先于本线程执行，直接退出；
-        // 不能在这里重新置位 running，否则 shutdown 与初始化的竞态会导致线程无法退出
-        if (!running) {
-            cleanupInternal();
+    private void runLoop(int myEpoch, ExecutorService io) {
+        // shutdown() 可能先于本线程执行，或引擎已被重启（旧 join 超时后 start()）。
+        // 此时只回收本代际创建的 IO 线程池，不能触碰可能已归属新代际的字段。
+        if (!running || epoch != myEpoch) {
+            io.shutdownNow();
             return;
         }
         try {
-            initOpenAL();
+            // 首次初始化失败不终止线程：置为无上下文状态，由健康检查按间隔重试
+            try {
+                initOpenAL();
+            } catch (Throwable t) {
+                StarFlow.LOGGER.warn("OpenAL initialization failed; audio thread will retry.", t);
+            }
             if (context != NULL) {
                 this.sourcePool = new SourcePool(64);
                 this.initFilters();
@@ -87,12 +100,19 @@ public final class SoundEngine implements IAudioEngine {
             this.contextAlive = context != NULL;
 
             long lastHealthCheck = System.nanoTime();
-            while (running) {
+            while (running && epoch == myEpoch) {
                 if (contextAlive) {
-                    processCommands();
-                    updateGainControllers();
-                    updateStreamingWorkers();
-                    cleanupStoppedSources();
+                    try {
+                        processCommands();
+                        updateGainControllers();
+                        updateStreamingWorkers();
+                        cleanupStoppedSources();
+                    } catch (Throwable t) {
+                        // 设备可能在迭代中途失效（OpenAL 调用抛出异常）；
+                        // 置为不可用，交由健康检查触发重建，而不是让线程崩溃退出
+                        StarFlow.LOGGER.warn("Audio iteration failed; context marked unavailable.", t);
+                        contextAlive = false;
+                    }
                 }
 
                 long currentTime = System.nanoTime();
@@ -110,7 +130,12 @@ public final class SoundEngine implements IAudioEngine {
         } catch (Throwable t) {
             StarFlow.LOGGER.fatal("Audio system crashed, service stopped.", t);
         } finally {
-            cleanupInternal();
+            if (epoch == myEpoch) {
+                cleanupInternal();
+            } else {
+                // 引擎已被重启：只关闭本代际的 IO 线程池，避免误关新代际资源
+                io.shutdownNow();
+            }
         }
     }
 
@@ -177,11 +202,16 @@ public final class SoundEngine implements IAudioEngine {
         pendingSounds.clear();
         gainControllers.clear();
         sourceFilters.clear();
+        boolean hadContext = context != NULL || sourcePool != null;
         if (sourcePool != null) {
             sourcePool.deleteAll();
             sourcePool = null;
         }
-        SoundCache.purge(); // 旧 buffer id 属于已销毁的上下文，必须整体丢弃
+        // 只有曾经存在过上下文才需要丢弃旧 buffer id；
+        // 首次初始化失败的重试不能反复清空已解码的音频缓存
+        if (hadContext) {
+            SoundCache.purge();
+        }
         destroyContext();
         try {
             initOpenAL();
@@ -525,18 +555,9 @@ public final class SoundEngine implements IAudioEngine {
         submit(() -> {
             AudioSource source = activeSources.remove(sound);
             if (source == null && sound != null) {
-                // 回退：事件路径（如唱片机停止事件）重建的 ISound 与播放实例不同时，
-                // 按声音位置匹配，保证同位置的声音仍能被停止
-                for (Map.Entry<ISound, AudioSource> entry : activeSources.entrySet()) {
-                    if (sound.getSoundLocation().equals(entry.getKey().getSoundLocation())) {
-                        source = activeSources.remove(entry.getKey());
-                        StarFlow.LOGGER.info("[SF-AUDIO-DIAG] stopSingleSound matched by location fallback: {}", sound.getSoundLocation());
-                        break;
-                    }
-                }
+                source = findSourceForEventSound(sound);
             }
             if (source == null) {
-                StarFlow.LOGGER.info("[SF-AUDIO-DIAG] stopSingleSound: no active source for {} (pending removed)", sound == null ? "null" : sound.getSoundLocation());
                 return;
             }
             final AudioSource sourceToRelease = source;
@@ -549,6 +570,27 @@ public final class SoundEngine implements IAudioEngine {
             });
             releaseSource(sourceToRelease);
         });
+    }
+
+    /**
+     * 事件路径（如唱片机被破坏）传入的 ISound 可能是按同一事件重建的实例，与播放实例
+     * 不是同一对象。仅当资源路径与播放位置都一致时才视为同一声音，避免误停其他
+     * 正在播放相同资源的声音（例如多个唱片机播放同一张唱片）。
+     */
+    private AudioSource findSourceForEventSound(ISound sound) {
+        ResourceLocation location = sound.getSoundLocation();
+        for (Map.Entry<ISound, AudioSource> entry : activeSources.entrySet()) {
+            ISound active = entry.getKey();
+            if (!location.equals(active.getSoundLocation())) {
+                continue;
+            }
+            if (sound.getXPosF() == active.getXPosF()
+                    && sound.getYPosF() == active.getYPosF()
+                    && sound.getZPosF() == active.getZPosF()) {
+                return activeSources.remove(active);
+            }
+        }
+        return null;
     }
 
     public boolean isSourceActive(ISound sound) {

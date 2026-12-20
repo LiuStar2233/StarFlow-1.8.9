@@ -25,96 +25,138 @@ public class WavAudioStream implements IAudioStream {
 
     public WavAudioStream(Path path) throws IOException {
         this.sourcePath = path;
-        this.fileChannel = FileChannel.open(path, StandardOpenOption.READ);
+        FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
+        boolean success = false;
+        int format;
+        int sampleRate;
+        long dataStart;
+        long dataLength;
+        try {
+            // 使用 Little Endian 读取，因为 WAV 标准是 Little Endian
+            ByteBuffer headerParser = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
 
-        // 使用 Little Endian 读取，因为 WAV 标准是 Little Endian
-        ByteBuffer headerParser = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
-
-        headerParser.limit(4);
-        this.fileChannel.read(headerParser);
-        headerParser.flip();
-        
-        // 修复：使用 Little Endian 整数常量检查 "RIFF"
-        // "RIFF" (ASCII) = 0x52 0x49 0x46 0x46
-        // Little Endian int = 0x46464952
-        if (headerParser.getInt() != 0x46464952) throw new IOException("Invalid WAV: Not a RIFF file");
-
-        this.fileChannel.position(this.fileChannel.position() + 4);
-
-        headerParser.clear().limit(4);
-        this.fileChannel.read(headerParser);
-        headerParser.flip();
-        
-        // 修复：使用 Little Endian 整数常量检查 "WAVE"
-        // "WAVE" (ASCII) = 0x57 0x41 0x56 0x45
-        // Little Endian int = 0x45564157
-        if (headerParser.getInt() != 0x45564157) throw new IOException("Invalid WAV: Not a WAVE file");
-
-        long dataChunkStart = -1;
-        long dataChunkSize = -1;
-        int tempFormat = -1;
-        int tempSampleRate = -1;
-
-        while (this.fileChannel.position() < this.fileChannel.size()) {
-            headerParser.clear().limit(8);
-            if (this.fileChannel.read(headerParser) < 8) break;
+            // "RIFF" (ASCII) 小端整数 = 0x46464952
+            readFully(channel, headerParser, 4);
             headerParser.flip();
-            int chunkId = headerParser.getInt();
-            int chunkSize = headerParser.getInt();
-            long chunkSizeUnsigned = Integer.toUnsignedLong(chunkSize);
+            if (headerParser.getInt() != 0x46464952) throw new IOException("Invalid WAV: Not a RIFF file");
 
-            long nextChunkPos = this.fileChannel.position() + chunkSizeUnsigned;
-            if (chunkSizeUnsigned % 2 != 0) {
-                nextChunkPos++;
-            }
+            channel.position(channel.position() + 4); // 跳过 RIFF 文件大小
 
-            // "fmt " (ASCII) = 0x66 0x6d 0x74 0x20
-            // Little Endian int = 0x20746d66
-            if (chunkId == 0x20746d66) {
-                ByteBuffer fmtChunk = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
-                this.fileChannel.read(fmtChunk);
-                fmtChunk.flip();
+            // "WAVE" (ASCII) 小端整数 = 0x45564157
+            headerParser.clear().limit(4);
+            readFully(channel, headerParser, 4);
+            headerParser.flip();
+            if (headerParser.getInt() != 0x45564157) throw new IOException("Invalid WAV: Not a WAVE file");
 
-                short audioFormat = fmtChunk.getShort();
-                if (audioFormat != 1) throw new IOException("Unsupported WAV compression: " + audioFormat);
+            long dataChunkStart = -1;
+            long dataChunkSize = -1;
+            int tempFormat = -1;
+            int tempSampleRate = -1;
 
-                short channels = fmtChunk.getShort();
-                tempSampleRate = fmtChunk.getInt();
-                fmtChunk.getInt();
-                fmtChunk.getShort();
-                short bitsPerSample = fmtChunk.getShort();
+            while (channel.position() < channel.size()) {
+                headerParser.clear().limit(8);
+                int headerRead = channel.read(headerParser);
+                if (headerRead < 8) break; // chunk 头被截断
+                headerParser.flip();
+                int chunkId = headerParser.getInt();
+                int chunkSize = headerParser.getInt();
+                long chunkSizeUnsigned = Integer.toUnsignedLong(chunkSize);
 
-                if (channels == 1) {
-                    tempFormat = (bitsPerSample == 8) ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16;
-                } else if (channels == 2) {
-                    tempFormat = (bitsPerSample == 8) ? AL_FORMAT_STEREO8 : AL_FORMAT_STEREO16;
-                } else {
-                    throw new IOException("Unsupported channel count: " + channels);
+                long nextChunkPos = channel.position() + chunkSizeUnsigned;
+                if (chunkSizeUnsigned % 2 != 0) {
+                    nextChunkPos++; // RIFF 规定 chunk 按 2 字节对齐
                 }
-            } 
-            // "data" (ASCII) = 0x64 0x61 0x74 0x61
-            // Little Endian int = 0x61746164
-            else if (chunkId == 0x61746164) {
-                dataChunkStart = this.fileChannel.position();
-                dataChunkSize = chunkSizeUnsigned;
+
+                // "fmt " (ASCII) 小端整数 = 0x20746d66
+                if (chunkId == 0x20746d66) {
+                    if (chunkSizeUnsigned < 16) {
+                        throw new IOException("WAV fmt chunk too small: " + chunkSizeUnsigned);
+                    }
+                    ByteBuffer fmtChunk = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
+                    int fmtRead = channel.read(fmtChunk);
+                    if (fmtRead < 16) {
+                        throw new IOException("Incomplete WAV fmt chunk");
+                    }
+                    fmtChunk.flip();
+
+                    short audioFormat = fmtChunk.getShort();
+                    if (audioFormat != 1) {
+                        // 只支持未压缩 PCM；显式拒绝 IEEE float、extensible 等编码
+                        throw new IOException("Unsupported WAV compression: " + audioFormat);
+                    }
+
+                    short channels = fmtChunk.getShort();
+                    tempSampleRate = fmtChunk.getInt();
+                    fmtChunk.getInt(); // byte rate
+                    fmtChunk.getShort(); // block align
+                    short bitsPerSample = fmtChunk.getShort();
+
+                    if (channels != 1 && channels != 2) {
+                        throw new IOException("Unsupported channel count: " + channels);
+                    }
+                    if (bitsPerSample != 8 && bitsPerSample != 16) {
+                        // 24/32-bit 或其他位深不能按 16-bit 解码
+                        throw new IOException("Unsupported WAV bit depth: " + bitsPerSample);
+                    }
+                    tempFormat = (channels == 1)
+                            ? (bitsPerSample == 8 ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16)
+                            : (bitsPerSample == 8 ? AL_FORMAT_STEREO8 : AL_FORMAT_STEREO16);
+                }
+                // "data" (ASCII) 小端整数 = 0x61746164
+                else if (chunkId == 0x61746164) {
+                    dataChunkStart = channel.position();
+                    dataChunkSize = chunkSizeUnsigned;
+                }
+
+                if (dataChunkStart != -1 && tempFormat != -1) {
+                    break;
+                }
+
+                channel.position(nextChunkPos);
             }
 
-            if (dataChunkStart != -1 && tempFormat != -1) {
-                break;
+            if (dataChunkStart == -1 || tempFormat == -1) {
+                throw new IOException("Incomplete WAV file: missing fmt or data chunk.");
+            }
+            if (tempSampleRate <= 0) {
+                throw new IOException("Invalid WAV sample rate: " + tempSampleRate);
+            }
+            if (dataChunkSize <= 0) {
+                throw new IOException("Invalid WAV data chunk size: " + dataChunkSize);
             }
 
-            this.fileChannel.position(nextChunkPos);
+            format = tempFormat;
+            sampleRate = tempSampleRate;
+            dataStart = dataChunkStart;
+            dataLength = dataChunkSize;
+            channel.position(dataStart);
+            success = true;
+        } finally {
+            if (!success) {
+                // 构造失败必须释放通道，否则临时文件无法被后续 close() 删除
+                try {
+                    channel.close();
+                } catch (Exception ignored) {
+                }
+            }
         }
 
-        if (dataChunkStart == -1 || tempFormat == -1) {
-            throw new IOException("Incomplete WAV file: missing fmt or data chunk.");
-        }
+        this.fileChannel = channel;
+        this.format = format;
+        this.sampleRate = sampleRate;
+        this.dataStartPosition = dataStart;
+        this.dataSize = dataLength;
+    }
 
-        this.format = tempFormat;
-        this.sampleRate = tempSampleRate;
-        this.dataStartPosition = dataChunkStart;
-        this.dataSize = dataChunkSize;
-        this.fileChannel.position(this.dataStartPosition);
+    /** 读取精确的 {@code bytes} 字节；文件被截断时抛出 IOException。 */
+    private static void readFully(FileChannel channel, ByteBuffer buffer, int bytes) throws IOException {
+        buffer.limit(bytes);
+        while (buffer.hasRemaining()) {
+            int read = channel.read(buffer);
+            if (read < 0) {
+                throw new IOException("Truncated WAV file");
+            }
+        }
     }
 
     @Override
